@@ -13,7 +13,23 @@ const cone = (g,rad,h,c,p,r,n=7) => add(g,new THREE.ConeGeometry(rad,h,n),c,p,r)
 const tube = (g,pts,rad,c) => add(g,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p))),32,rad,6),c);
 const G = () => new THREE.Group();
 
-export function person(c){
+// animal / monster / any non-human shape: designed from parts for this video
+function creature(c, assets){
+  const g=new THREE.Group(), body=object(c.model, assets); g.add(body);
+  const size=new THREE.Box3().setFromObject(body).getSize(new THREE.Vector3());
+  body.scale.setScalar(1.6*(c.height||1)/Math.max(size.y,size.x*.7,size.z*.7,.01));
+  g.userData.anim=(action,t,u)=>{ const fast=action==='run', move=fast||action==='walk';
+    body.position.set(0,move?Math.abs(Math.sin(t*(fast?11:6)))*.18:Math.sin(t*2)*.03,0); body.rotation.set(0,0,move?Math.sin(t*(fast?11:6))*.05:0);
+    if(action==='talk') body.rotation.x=Math.sin(t*9)*.05;
+    if(action==='raise_arms') body.position.y=Math.abs(Math.sin(t*5))*.35;
+    if(action==='look_around') body.rotation.y=Math.sin(t*2)*.6;
+    if(action==='lie'||action==='fall') body.rotation.z=Math.min(1,u*2.5)*1.45; };
+  return g;
+}
+
+export function person(c, assets=[]){
+  if(c.kind==='creature' && assets.some(a=>a.id===c.model)) return creature(c,assets);
+  const robot=c.kind==='robot', alien=c.kind==='alien', child=c.kind==='child';
   const g=G(), body=G(); g.add(body);
   const limb=(x,y,len,rad,col,end)=>{ const j=G(); j.position.set(x,y,0); const half=len/2;
     capsule(j,rad,half-rad,col,[0,-half/2,0]); const k=G(); k.position.y=-half; j.add(k);
@@ -23,11 +39,23 @@ export function person(c){
   const legL=limb(-.16,.88,.86,.11,c.pants,shoe), legR=limb(.16,.88,.86,.11,c.pants,shoe);
   rbox(body,[.62,.76,.36],.16,c.shirt,[0,1.24,0]); rbox(body,[.56,.22,.34],.09,c.pants,[0,.9,0]);
   rbox(body,[.58,.07,.37],.03,'#26262b',[0,1.0,0]);
+  if(c.outfit==='dress') add(body,new THREE.CylinderGeometry(.3,.55,.62,16),soft(c.shirt),[0,.72,0]);
+  if(c.outfit==='coat') rbox(body,[.68,1.0,.34],.1,c.shirt,[0,1.08,-.05]);
+  if(c.outfit==='suit'){ box(body,[.16,.4,.02],'#f2f2f2',[0,1.42,.185]); box(body,[.06,.36,.02],'#a02828',[0,1.4,.2]); }
+  if(c.outfit==='apron') rbox(body,[.46,.8,.03],.012,'#e8e4da',[0,1.02,.2]);
+  if(c.outfit==='armor'){ rbox(body,[.68,.56,.42],.1,'#8d939c',[0,1.34,0]); for(const x of [-.38,.38]) add(body,new THREE.SphereGeometry(.15,12,8),M('#8d939c'),[x,1.55,0]); }
   if(c.stripes) for(let y=1.12;y<1.58;y+=.16) rbox(body,[.635,.06,.375],.03,'#222228',[0,y,0]);
   const armL=limb(-.4,1.52,.72,.09,c.shirt,hand), armR=limb(.4,1.52,.72,.09,c.shirt,hand);
   capsule(body,.09,.06,c.skin,[0,1.65,0]);
   const head=G(); head.position.y=1.94; body.add(head);
-  rbox(head,[.46,.5,.44],.19,c.skin,[0,0,0]); rbox(head,[.5,.2,.48],.1,c.hair,[0,.21,-.02]); rbox(head,[.48,.34,.16],.08,c.hair,[0,.05,-.18]);
+  rbox(head,[.46,.5,.44],.19,c.skin,[0,0,0]); const hs=robot||alien?'bald':c.hair_style||'short';
+  if(hs!=='bald'){ rbox(head,[.5,.2,.48],.1,c.hair,[0,.21,-.02]); rbox(head,[.48,.34,.16],.08,c.hair,[0,.05,-.18]); }
+  if(hs==='long') rbox(head,[.56,.62,.16],.08,c.hair,[0,-.17,-.2]);
+  if(hs==='bun') add(head,new THREE.SphereGeometry(.14,12,10),soft(c.hair),[0,.34,-.14]);
+  if(hs==='spiky') for(let i=0;i<5;i++) cone(head,.08,.22,c.hair,[-.18+i*.09,.38,0],[0,0,(2-i)*.2]);
+  if(hs==='curly') for(let i=0;i<14;i++) add(head,new THREE.SphereGeometry(.11,8,6),soft(c.hair),[Math.cos(i*.9)*.2,.24+(i%3)*.05,Math.sin(i*.9)*.19-.03]);
+  if(robot){ cyl(head,.02,.02,.22,'#777d86',[0,.34,0]); ball(head,.06,M('#ff5030',{emissive:'#c02000'}),[0,.48,0]); box(head,[.4,.14,.03],M('#20e0ff',{emissive:'#1080a0',transparent:true,opacity:.45}),[0,.02,.25]); }
+  if(alien){ for(const x of [-.14,.14]){ cyl(head,.018,.018,.25,c.skin,[x,.35,0],[0,0,-x]); ball(head,.06,c.skin,[x*1.2,.48,0]); } }
   const eyes=[];
   for(const x of [-.1,.1]){ const e=G(); e.position.set(x,.02,.215); head.add(e); eyes.push(e);
     add(e,new THREE.SphereGeometry(.058,12,10),soft('#f6f3ee'),[0,0,0]).scale.z=.5;
@@ -43,6 +71,12 @@ export function person(c){
   if(c.hat==='hood') cone(head,.38,.55,c.shirt,[0,.3,-.06]);
   if(c.hat==='crown') cyl(head,.27,.23,.18,'#e8c23a',[0,.36,0]);
   if(c.hat==='tophat'){ cyl(head,.36,.36,.04,'#15151a',[0,.28,0]); cyl(head,.23,.23,.4,'#15151a',[0,.5,0]); }
+  const spots={head:[head,[0,.38,0],.4],face:[head,[0,0,.27],.3],torso:[body,[0,1.3,.24],.35],back:[body,[0,1.25,-.34],.75],hand:[armR.userData.k,[0,-.42,.1],.6]};
+  for(const a of c.accessories||[]){ if(!assets.some(x=>x.id===a.name)) continue; const [parent,pos,size]=spots[a.attach]||spots.hand;
+    const o=object(a.name,assets), v=new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()), k=size/Math.max(v.x,v.y,v.z,.01);
+    o.scale.setScalar(k); o.position.set(pos[0],pos[1]-(a.attach==='head'?0:v.y*k/2),pos[2]); parent.add(o); }
+  const w={slim:.85,average:1,broad:1.22}[c.build]||1, h=(c.height||1)*(child?.72:1);
+  body.scale.x=w; if(child) head.scale.setScalar(1.2); g.scale.setScalar(h);
   g.userData.anim=(action,t,u)=>{
     const s=Math.sin(t*(action==='run'?11:6));
     body.position.set(0,0,0); body.rotation.set(0,0,0); head.rotation.set(0,0,0);
@@ -121,7 +155,7 @@ export function object(type, assets){
     flag(){ cyl(g,.04,.04,3,steel,[0,1.5,0]); g.userData.flag=box(g,[1.1,.65,.04],'#a82828',[.58,2.65,0]); },
     wall(){ for(let y=0;y<6;y++) for(let x=-3;x<3;x++) box(g,[.96,.48,.6],(x+y)%2?'#7d766c':'#8b8478',[x+(y%2)*.5,y*.5+.25,0]); },
     chest(){ box(g,[1,.6,.7],wood,[0,.3,0]); cyl(g,.35,.35,1,'#6a4020',[0,.6,0],[0,0,1.5708]); box(g,[.15,.2,.05],'#e0b840',[0,.5,.37]); },
-    book(){ box(g,[.9,.14,.7],'#7a2a2a',[0,1,0]); box(g,[.82,.1,.68],'#eee6d0',[.02,1.02,0]); cyl(g,.1,.3,.95,wood,[0,.47,0]); },
+    book(){ ['#9a2a2a','#2a5a8a','#2a7a4a'].forEach((c,i)=>{ box(g,[.9-i*.08,.16,.66],c,[i*.04,.09+i*.18,0]); box(g,[.84-i*.08,.1,.62],'#eee6d0',[.05+i*.04,.09+i*.18,.04]); }); },
     lamp(){ cyl(g,.04,.04,2,steel,[0,1,0]); cone(g,.35,.4,M('#ffe0a0',{emissive:'#c08830'}),[0,2.1,0]); },
     crate(){ box(g,[.8,.8,.8],wood,[0,.4,0]); box(g,[.84,.1,.84],'#5a3a1c',[0,.4,0]); },
     mountain(){ cone(g,3,4,'#5f6672',[0,2,0],[0,.3,0],6); cone(g,1.05,1.4,'#eef2f6',[0,3.32,0],[0,.3,0],6); },

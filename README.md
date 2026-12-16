@@ -5,6 +5,12 @@
 2. Actions → **Generate video** → Run workflow → enter a topic, duration, style.
 3. Download the **video** artifact (MP4 + storyboard.json).
 
+## New in v4
+- Cast is designed per topic: humans, children, robots, aliens or any creature, with body shape, height, hair, outfit and custom accessories.
+- Each scene gets its own sky and ground colours, landmarks and clutter. Every object is modelled fresh.
+- Retries: the script is scored and rewritten until it passes (or hits the round limit), bad 3D models are redesigned, and dark, tiny or cropped shots are re-shot.
+- `log.txt` in the artifact holds every prompt, reply, score and shot check.
+
 ## Architecture
 topic → `src/plan.py` (Qwen3-4B, JSON-schema-constrained: script, then staging per scene)
 → `src/audio.py` (Piper "joe" voice, deepened; synthesized music/SFX; scene timing from real speech length)
@@ -18,8 +24,9 @@ topic → `src/plan.py` (Qwen3-4B, JSON-schema-constrained: script, then staging
 - Render time is about 1 second per frame on a single CPU core (measured on a 5 s clip), so allow roughly 30 minutes for a 60 s video.
 
 ## Limits
-- Visual variety comes from 14 environments, ~40 props, characters with outfits/hats, and up to 4 props the model builds from basic shapes per video. Unusual subjects will look approximate. Add props in `web/assets.js` and names in `src/schema.py`.
+- Each scene's set, objects and crowds come from the topic. Objects the engine lacks are designed by the model from basic shapes, so unusual or detailed things will look approximate.
+- Up to 24 new objects per video, 30 copies of a prop and 22 people per group. Designing objects adds script-writing time.
 - A small local model can get facts wrong. Check medical, historical and crime videos before publishing.
 
 ## Local tests
-`python tests/test_plan.py && python tests/make_fixtures.py && python tests/stress.py`
+`python tests/test_plan.py && python tests/make_fixtures.py && python tests/stress.py && python tests/make_topics.py`
