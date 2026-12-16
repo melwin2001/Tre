@@ -1,5 +1,5 @@
 
-name: Extract ZIP to Root
+name: Extract ZIP to Repository Root
 
 on:
   workflow_dispatch:
@@ -14,18 +14,32 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Extract ZIP into repository root
+      - name: Extract ZIP
         run: |
           mkdir -p temp_extract
           unzip -o topic-video-github-action.zip -d temp_extract/
-          cp -a temp_extract/. .
+
+          if [ -d "temp_extract/topic-video-action" ]; then
+            cp -a temp_extract/topic-video-action/. .
+          else
+            cp -a temp_extract/. .
+          fi
+
           rm -rf temp_extract
 
-      - name: Commit extracted files
+      - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add .
-          git diff --cached --quiet || git commit -m "Extract project into root"
-          git push
+          git diff --cached --quiet && exit 0
+
+          git commit -m "Extract project files into repository root"
+
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
