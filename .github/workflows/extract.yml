@@ -6,7 +6,6 @@ on:
 
 permissions:
   contents: write
-  workflows: write
 
 concurrency:
   group: extract-zip-main
@@ -17,60 +16,44 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout latest repository
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
-          persist-credentials: true
+          token: ${{ secrets.GH_PAT }}
 
-      # 2. Check ZIP exists
-      - name: Check ZIP file
+      - name: Check ZIP
         run: |
-          if [ ! -f "topic-video-github-action.zip" ]; then
-            echo "ERROR: ZIP file not found in repository root"
-            exit 1
-          fi
+          test -f topic-video-github-action.zip
 
-      # 3. Extract ZIP
-      - name: Extract ZIP into root
+      - name: Extract ZIP
         run: |
           rm -rf temp_extract
-          mkdir -p temp_extract
+          mkdir temp_extract
 
           unzip -o topic-video-github-action.zip -d temp_extract/
 
-          echo "Extracted ZIP contents:"
-          find temp_extract -maxdepth 3 -type f
-
-          # Detect parent folder
-          if [ -d "temp_extract/topic-video-action" ]; then
-            SOURCE="temp_extract/topic-video-action"
+          if [ -d temp_extract/topic-video-action ]; then
+            SOURCE=temp_extract/topic-video-action
           else
-            SOURCE="temp_extract"
+            SOURCE=temp_extract
           fi
 
-          # Copy files directly into repository root
           cp -a "$SOURCE"/. .
-
           rm -rf temp_extract
 
-      # 4. Display final files
-      - name: Verify extracted files
+      - name: Verify files
         run: |
-          echo "Repository root:"
-          ls -la
+          echo "Checking extracted project..."
 
-          echo "Checking required files:"
           test -f README.md
           test -f generate_video.py
           test -f requirements.txt
           test -f .github/workflows/create-video.yml
 
-          echo "All required files found."
+          echo "All project files found."
 
-      # 5. Commit extracted files
       - name: Commit changes
         run: |
           git config user.name "github-actions[bot]"
@@ -83,10 +66,9 @@ jobs:
             exit 0
           fi
 
-          git commit -m "Extract video project into repository root"
+          git commit -m "Extract project into repository root"
 
-      # 6. Synchronize and push
-      - name: Push to GitHub
+      - name: Synchronize and push
         run: |
           git fetch origin main
           git rebase origin/main
