@@ -1,0 +1,52 @@
+name: Generate video
+on:
+  workflow_dispatch:
+    inputs:
+      topic: {description: Video topic, required: true, type: string}
+      duration: {description: Seconds, type: choice, options: ["30","45","60"], default: "30"}
+      style: {description: Visual style, type: choice, options: [cinematic, ps1], default: cinematic}
+      instructions: {description: Extra instructions, type: string, default: ""}
+env:
+  MODEL_REPO: ggml-org/Qwen3-4B-GGUF
+  MODEL_FILE: Qwen3-4B-Q4_K_M.gguf
+  VOICE: vits-piper-en_US-joe-medium
+jobs:
+  video:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o topic-to-video.zip
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - run: pip install -r requirements.txt --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+      - run: npm install && npx playwright install --with-deps chromium
+      - uses: actions/cache@v4
+        with: {path: models, key: "models-${{ env.MODEL_FILE }}-${{ env.VOICE }}"}
+      - name: Download model and voice
+        run: |
+          mkdir -p models
+          [ -f "models/$MODEL_FILE" ] || hf download "$MODEL_REPO" "$MODEL_FILE" --local-dir models
+          [ -d "models/$VOICE" ] || curl -fsSL "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$VOICE.tar.bz2" | tar xj -C models
+      - name: Write storyboard
+        env:
+          TOPIC: ${{ inputs.topic }}
+          DURATION: ${{ inputs.duration }}
+          EXTRA: ${{ inputs.instructions }}
+        run: python src/plan.py --topic "$TOPIC" --duration "$DURATION" --extra "$EXTRA" --model "models/$MODEL_FILE"
+      - name: Narration and sound
+        run: python src/audio.py --storyboard out/storyboard.json --voice "models/$VOICE"
+      - name: Render
+        run: node src/render.mjs out "${{ inputs.style }}"
+      - name: Verify MP4
+        run: python src/verify.py out/video.mp4 "${{ inputs.duration }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: video
+          path: |
+            out/video.mp4
+            out/storyboard.json
