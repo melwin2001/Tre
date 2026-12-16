@@ -1,3 +1,4 @@
 llama-cpp-python==0.3.16
-huggingface-hub>=0.27.0
-playwright==1.51.0
+huggingface_hub>=0.34
+sherpa-onnx==1.12.40
+numpy>=2

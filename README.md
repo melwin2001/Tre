@@ -1,26 +1,25 @@
-# Topic-to-Video GitHub Action
+# Topic-to-video (GitHub Actions)
 
-Enter a new topic every time you run the workflow. The action uses a local quantized Qwen model to write a short script and storyboard, generates offline narration with espeak-ng, renders a vertical low-poly 3D-style scene sequence in Three.js, and combines the frames and voice with FFmpeg.
+## Run it
+1. Push this folder to a GitHub repository (keep `.github/`).
+2. Actions → **Generate video** → Run workflow → enter a topic, duration, style.
+3. Download the **video** artifact (MP4 + storyboard.json).
 
-## Setup
-1. Create or open a GitHub repository.
-2. Upload the contents of this folder to the repository root. Keep `.github/workflows/create-video.yml` in that exact path.
-3. Open **Actions** → **Create Topic Video** → **Run workflow**.
-4. Enter your topic, choose duration/style/voice, then run.
-5. When the run finishes, open its summary and download the `topic-video-*` artifact. The finished video is `output/final_video.mp4`.
+## Architecture
+topic → `src/plan.py` (Qwen3-4B, JSON-schema-constrained: script, then staging per scene)
+→ `src/audio.py` (Piper "joe" voice, deepened; synthesized music/SFX; scene timing from real speech length)
+→ `src/render.mjs` + `web/` (three.js in headless Chromium, frames piped to ffmpeg)
+→ `src/verify.py` (fails the run unless H.264 1080x1920 with audio at the right length)
 
-## What it produces
-- `final_video.mp4` — vertical 720×1280 H.264 video with narration.
-- `storyboard.json` — generated story and shot plan.
-- `script.txt` — narration text.
-- `narration.wav` — generated voice.
-- `README.txt` — run details.
+## Choices
+- Voice: Kokoro (Apache-2.0), speakers am_michael (default), am_adam, bm_george, bm_lewis. A Piper voice folder also works.
+- Script model: Qwen3-8B (default) or Qwen3-4B (faster). The script is drafted, then edited in a second pass.
+- Look: physically based lighting, soft shadows, bloom and colour grade; textured sets; jointed characters; two shots per longer scene; word-highlighted captions. Rendered at 720x1280, scaled to 1080x1920 (PS1: 360x640, hard pixels).
+- Render time is about 1 second per frame on a single CPU core (measured on a 5 s clip), so allow roughly 30 minutes for a 60 s video.
 
-## Important limitations
-- GitHub Actions uses CPU-only inference. The first run downloads the Qwen2.5 3B GGUF model and can take several minutes; rendering 30 seconds at 24 fps means 720 browser-rendered frames and can also take time.
-- The scene renderer builds low-poly 3D-style environments and props procedurally from the storyboard's nouns. It is not a full asset-generation system and does not reproduce every custom object or the original Claude skill's full production quality. Unknown nouns are represented by generic low-poly props. The selected visual style changes the storyboard direction but both options currently use the same renderer.
-- This is a self-contained adaptation inspired by a topic-driven low-poly workflow; it does not automatically install or execute the linked Claude Code skill files. No paid API key is required.
-- If the model repository changes or the model download is rate-limited, the run may fail. No Hugging Face token is required for this public model under normal conditions.
+## Limits
+- Visual variety comes from 14 environments, ~40 props, characters with outfits/hats, and up to 4 props the model builds from basic shapes per video. Unusual subjects will look approximate. Add props in `web/assets.js` and names in `src/schema.py`.
+- A small local model can get facts wrong. Check medical, historical and crime videos before publishing.
 
-## Change settings
-Edit `.github/workflows/create-video.yml` to change defaults. The model can be changed in `generate_video.py` inside `hf_hub_download`.
+## Local tests
+`python tests/test_plan.py && python tests/make_fixtures.py && python tests/stress.py`
