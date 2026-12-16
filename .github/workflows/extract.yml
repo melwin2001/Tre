@@ -1,8 +1,11 @@
 
-name: Extract ZIP
+name: Extract ZIP to Root
 
 on:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   extract:
@@ -12,14 +15,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract ZIP
+      - name: Extract ZIP into repository root
         run: |
-          unzip -o topic-video-github-action.zip -d .
+          mkdir -p temp_extract
+          unzip -o topic-video-github-action.zip -d temp_extract/
+          cp -a temp_extract/. .
+          rm -rf temp_extract
 
       - name: Commit extracted files
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add .
-          git diff --cached --quiet || git commit -m "Extract topic video project"
+          git diff --cached --quiet || git commit -m "Extract project into root"
           git push
