@@ -5,23 +5,24 @@ on:
       topic: {description: Video topic, required: true, type: string}
       duration: {description: Seconds, type: choice, options: ["30","45","60"], default: "30"}
       style: {description: Visual style, type: choice, options: [cinematic, ps1], default: cinematic}
+      voice: {description: Narrator, type: choice, options: [am_michael, am_adam, bm_george, bm_lewis], default: am_michael}
+      model: {description: "Script model (8B writes better, slower)", type: choice, options: [4B, 8B], default: 8B}
       instructions: {description: Extra instructions, type: string, default: ""}
 env:
-  MODEL_REPO: ggml-org/Qwen3-4B-GGUF
-  MODEL_FILE: Qwen3-4B-Q4_K_M.gguf
-  VOICE: vits-piper-en_US-joe-medium
+  MODEL_REPO: ${{ inputs.model == '8B' && 'Qwen/Qwen3-8B-GGUF' || 'ggml-org/Qwen3-4B-GGUF' }}
+  MODEL_FILE: ${{ inputs.model == '8B' && 'Qwen3-8B-Q4_K_M.gguf' || 'Qwen3-4B-Q4_K_M.gguf' }}
+  VOICE: kokoro-en-v0_19
 jobs:
   video:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -o topic-to-video.zip
       - uses: actions/setup-python@v5
         with: {python-version: "3.12", cache: pip}
       - uses: actions/setup-node@v4
         with: {node-version: 22}
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core fonts-montserrat
       - run: pip install -r requirements.txt --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
       - run: npm install && npx playwright install --with-deps chromium
       - uses: actions/cache@v4
@@ -38,6 +39,8 @@ jobs:
           EXTRA: ${{ inputs.instructions }}
         run: python src/plan.py --topic "$TOPIC" --duration "$DURATION" --extra "$EXTRA" --model "models/$MODEL_FILE"
       - name: Narration and sound
+        env:
+          SPEAKER: ${{ inputs.voice }}
         run: python src/audio.py --storyboard out/storyboard.json --voice "models/$VOICE"
       - name: Render
         run: node src/render.mjs out "${{ inputs.style }}"
