@@ -1,1 +1,597 @@
-{"scenes": [{"place": "city", "prop": "phone", "action": "shock", "camera": "closeup", "caption": "Sample scene 1"}, {"place": "city", "prop": "phone", "action": "shock", "camera": "closeup", "caption": "Sample scene 2"}, {"place": "city", "prop": "phone", "action": "shock", "camera": "closeup", "caption": "Sample scene 3"}, {"place": "city", "prop": "phone", "action": "shock", "camera": "closeup", "caption": "Sample scene 4"}, {"place": "city", "prop": "phone", "action": "shock", "camera": "closeup", "caption": "Sample scene 5"}, {"place": "city", "prop": "phone", "action": "shock", "camera": "closeup", "caption": "Sample scene 6"}], "compare": {"aName": "Sample A", "a": 200, "bName": "Sample B", "b": 100}}
+{
+  "title": "Four Friends in the Hills",
+  "genre": "adventure drama",
+  "style": "stylized cinematic 3d",
+  "hook": "Four friends moved to the hills \u2014 until the storm hit.",
+  "colorPalette": [
+    "#0f172a",
+    "#2f6d3a",
+    "#ff9d42",
+    "#fbbf24"
+  ],
+  "characters": [
+    {
+      "id": "aarav",
+      "name": "Aarav",
+      "appearance": "tall hiker",
+      "hairColor": "#1f1612",
+      "skinTone": "#c68c65",
+      "clothing": "blue jacket",
+      "palette": {
+        "primary": "#2563eb",
+        "secondary": "#1e293b",
+        "accent": "#f59e0b"
+      },
+      "proportions": {
+        "height": 1.05,
+        "build": 1.0
+      },
+      "personality": "calm leader",
+      "abilities": [
+        "walk",
+        "run",
+        "wave",
+        "point"
+      ]
+    },
+    {
+      "id": "maya",
+      "name": "Maya",
+      "appearance": "energetic explorer",
+      "hairColor": "#2b1b11",
+      "skinTone": "#d8a07a",
+      "clothing": "emerald coat",
+      "palette": {
+        "primary": "#059669",
+        "secondary": "#0f172a",
+        "accent": "#fde047"
+      },
+      "proportions": {
+        "height": 0.96,
+        "build": 0.95
+      },
+      "personality": "curious",
+      "abilities": [
+        "walk",
+        "run",
+        "wave",
+        "jump"
+      ]
+    },
+    {
+      "id": "dev",
+      "name": "Dev",
+      "appearance": "campfire cook",
+      "hairColor": "#111111",
+      "skinTone": "#b57b56",
+      "clothing": "amber vest",
+      "palette": {
+        "primary": "#d97706",
+        "secondary": "#27272a",
+        "accent": "#e2e8f0"
+      },
+      "proportions": {
+        "height": 1.0,
+        "build": 1.08
+      },
+      "personality": "warm",
+      "abilities": [
+        "walk",
+        "sit",
+        "wave"
+      ]
+    },
+    {
+      "id": "tara",
+      "name": "Tara",
+      "appearance": "photographer",
+      "hairColor": "#3b2314",
+      "skinTone": "#e0ae8b",
+      "clothing": "crimson sweater",
+      "palette": {
+        "primary": "#dc2626",
+        "secondary": "#1e1b4b",
+        "accent": "#38bdf8"
+      },
+      "proportions": {
+        "height": 0.94,
+        "build": 0.92
+      },
+      "personality": "observant",
+      "abilities": [
+        "walk",
+        "run",
+        "point"
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "scene_1",
+      "purpose": "hook",
+      "narration": "High above the clouds, four friends built a quiet life in the hills.",
+      "caption": "Four friends. One cabin above the clouds.",
+      "renderer": "EnvironmentScene",
+      "durationSeconds": 4,
+      "transition": "fade",
+      "environment": {
+        "skyTop": "#1e3a5f",
+        "skyBottom": "#93c5fd",
+        "groundColor": "#365314",
+        "fogColor": "#93c5fd",
+        "fogNear": 16,
+        "fogFar": 50
+      },
+      "lighting": {
+        "sunColor": "#fff7ed",
+        "sunIntensity": 2.2,
+        "sunPosition": [
+          10,
+          14,
+          8
+        ]
+      },
+      "camera": {
+        "shot": "aerial",
+        "movement": "dolly",
+        "startPosition": [
+          0,
+          9,
+          20
+        ],
+        "endPosition": [
+          2,
+          5,
+          13
+        ],
+        "lookAt": [
+          0,
+          1.5,
+          0
+        ],
+        "fov": 45
+      },
+      "objects": [
+        {
+          "name": "peaks",
+          "type": "mountain",
+          "position": [
+            0,
+            2.5,
+            -14
+          ],
+          "color": "#475569",
+          "scale": [
+            1.6,
+            1.4,
+            1.4
+          ],
+          "count": 5,
+          "spread": [
+            28,
+            0,
+            6
+          ]
+        },
+        {
+          "name": "cabin",
+          "type": "cabin",
+          "position": [
+            0,
+            0,
+            -2
+          ],
+          "color": "#7c5335"
+        },
+        {
+          "name": "pines",
+          "type": "tree",
+          "position": [
+            0,
+            0,
+            -4
+          ],
+          "count": 24,
+          "spread": [
+            22,
+            0,
+            14
+          ]
+        },
+        {
+          "name": "clouds",
+          "type": "cloud",
+          "position": [
+            0,
+            8,
+            -10
+          ],
+          "count": 4,
+          "spread": [
+            20,
+            2,
+            4
+          ],
+          "animation": {
+            "kind": "float",
+            "speed": 0.6,
+            "amplitude": 0.4
+          }
+        }
+      ],
+      "characters": []
+    },
+    {
+      "id": "scene_2",
+      "purpose": "setup",
+      "narration": "They crossed the forest trail every morning before sunrise.",
+      "caption": "Every morning began on the mountain trail.",
+      "renderer": "CharacterScene",
+      "durationSeconds": 4,
+      "transition": "cut",
+      "environment": {
+        "skyTop": "#312e81",
+        "skyBottom": "#fdba74",
+        "groundColor": "#3f6212",
+        "fogColor": "#fed7aa",
+        "fogNear": 12,
+        "fogFar": 42,
+        "effects": [
+          "dust"
+        ]
+      },
+      "lighting": {
+        "sunColor": "#ffedd5",
+        "sunIntensity": 1.8,
+        "sunPosition": [
+          -8,
+          8,
+          6
+        ]
+      },
+      "camera": {
+        "shot": "tracking",
+        "movement": "orbit",
+        "startPosition": [
+          -6,
+          2.8,
+          10
+        ],
+        "endPosition": [
+          6,
+          2.8,
+          10
+        ],
+        "lookAt": [
+          0,
+          1.2,
+          0
+        ],
+        "fov": 42
+      },
+      "objects": [
+        {
+          "name": "bridge",
+          "type": "bridge",
+          "position": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "river",
+          "type": "water",
+          "position": [
+            0,
+            -0.05,
+            0
+          ],
+          "scale": [
+            0.8,
+            1,
+            2.2
+          ]
+        },
+        {
+          "name": "forest",
+          "type": "tree",
+          "position": [
+            0,
+            0,
+            -5
+          ],
+          "count": 18,
+          "spread": [
+            18,
+            0,
+            8
+          ]
+        }
+      ],
+      "characters": [
+        {
+          "id": "aarav",
+          "position": [
+            -1.8,
+            0.3,
+            0.2
+          ],
+          "action": "walk",
+          "rotationY": 1.4
+        },
+        {
+          "id": "maya",
+          "position": [
+            -0.5,
+            0.3,
+            -0.2
+          ],
+          "action": "walk",
+          "rotationY": 1.4
+        },
+        {
+          "id": "dev",
+          "position": [
+            0.8,
+            0.3,
+            0.2
+          ],
+          "action": "walk",
+          "rotationY": 1.4
+        },
+        {
+          "id": "tara",
+          "position": [
+            1.9,
+            0.3,
+            -0.1
+          ],
+          "action": "point",
+          "rotationY": 1.2
+        }
+      ]
+    },
+    {
+      "id": "scene_3",
+      "purpose": "climax",
+      "narration": "Until a sudden storm rolled across the valley.",
+      "caption": "Then the storm hit without warning.",
+      "renderer": "Cinematic3D",
+      "durationSeconds": 4,
+      "transition": "cut",
+      "environment": {
+        "skyTop": "#020617",
+        "skyBottom": "#1e293b",
+        "groundColor": "#1f2937",
+        "fogColor": "#1e293b",
+        "fogNear": 10,
+        "fogFar": 35,
+        "effects": [
+          "rain"
+        ]
+      },
+      "lighting": {
+        "ambientColor": "#64748b",
+        "ambientIntensity": 0.6,
+        "sunColor": "#93c5fd",
+        "sunIntensity": 1.4,
+        "sunPosition": [
+          0,
+          12,
+          6
+        ]
+      },
+      "camera": {
+        "shot": "low-angle",
+        "movement": "dolly",
+        "startPosition": [
+          -3,
+          1.5,
+          11
+        ],
+        "endPosition": [
+          1,
+          2.2,
+          8
+        ],
+        "lookAt": [
+          0,
+          1.2,
+          0
+        ],
+        "fov": 50
+      },
+      "objects": [
+        {
+          "name": "rocks",
+          "type": "rock",
+          "position": [
+            0,
+            0.2,
+            -3
+          ],
+          "count": 10,
+          "spread": [
+            14,
+            0,
+            8
+          ],
+          "color": "#334155"
+        },
+        {
+          "name": "trees",
+          "type": "tree",
+          "position": [
+            0,
+            0,
+            -6
+          ],
+          "count": 14,
+          "spread": [
+            18,
+            0,
+            6
+          ],
+          "color": "#1e3a2f",
+          "animation": {
+            "kind": "sway",
+            "speed": 2.5,
+            "amplitude": 0.4
+          }
+        }
+      ],
+      "characters": [
+        {
+          "id": "aarav",
+          "position": [
+            -1.2,
+            0,
+            0.5
+          ],
+          "action": "run",
+          "rotationY": 0.4
+        },
+        {
+          "id": "maya",
+          "position": [
+            1.0,
+            0,
+            0.8
+          ],
+          "action": "run",
+          "rotationY": -0.3
+        }
+      ]
+    },
+    {
+      "id": "scene_4",
+      "purpose": "payoff",
+      "narration": "By midnight, they were back together by the fire.",
+      "caption": "And by midnight, they were home again.",
+      "renderer": "CharacterScene",
+      "durationSeconds": 4,
+      "transition": "fade",
+      "environment": {
+        "skyTop": "#020617",
+        "skyBottom": "#0f172a",
+        "groundColor": "#27272a",
+        "fogColor": "#0f172a",
+        "fogNear": 12,
+        "fogFar": 40,
+        "effects": [
+          "stars"
+        ]
+      },
+      "lighting": {
+        "ambientColor": "#1e293b",
+        "ambientIntensity": 0.5,
+        "sunColor": "#38bdf8",
+        "sunIntensity": 0.5,
+        "sunPosition": [
+          -6,
+          10,
+          -4
+        ],
+        "accentColor": "#ff9d42",
+        "accentPosition": [
+          0,
+          1.2,
+          0
+        ],
+        "accentIntensity": 3.0
+      },
+      "camera": {
+        "shot": "medium",
+        "movement": "dolly",
+        "startPosition": [
+          0,
+          2.6,
+          9
+        ],
+        "endPosition": [
+          0,
+          2.0,
+          6.5
+        ],
+        "lookAt": [
+          0,
+          0.9,
+          0
+        ],
+        "fov": 44
+      },
+      "objects": [
+        {
+          "name": "fire",
+          "type": "campfire",
+          "position": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "cabin",
+          "type": "cabin",
+          "position": [
+            0,
+            0,
+            -6
+          ]
+        },
+        {
+          "name": "lantern",
+          "type": "lantern",
+          "position": [
+            -2.2,
+            1.0,
+            -2.5
+          ]
+        }
+      ],
+      "characters": [
+        {
+          "id": "aarav",
+          "position": [
+            -1.4,
+            0,
+            0.2
+          ],
+          "action": "sit",
+          "rotationY": 1.4
+        },
+        {
+          "id": "maya",
+          "position": [
+            -0.6,
+            0,
+            -1.2
+          ],
+          "action": "wave",
+          "rotationY": 0.3
+        },
+        {
+          "id": "dev",
+          "position": [
+            0.8,
+            0,
+            -1.1
+          ],
+          "action": "sit",
+          "rotationY": -0.4
+        },
+        {
+          "id": "tara",
+          "position": [
+            1.5,
+            0,
+            0.3
+          ],
+          "action": "sit",
+          "rotationY": -1.4
+        }
+      ]
+    }
+  ]
+}

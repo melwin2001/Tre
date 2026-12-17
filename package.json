@@ -1,6 +1,11 @@
 {
-  "name": "elevator-short",
+  "name": "ai-directed-3d-video",
   "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "studio": "remotion studio src/index.tsx",
+    "render": "remotion render src/index.tsx Viral out/short.mp4 --gl=swangle"
+  },
   "dependencies": {
     "@react-three/fiber": "8.17.10",
     "@remotion/cli": "4.0.300",
@@ -10,5 +15,9 @@
     "remotion": "4.0.300",
     "three": "0.170.0"
   },
-  "devDependencies": { "typescript": "5.6.3", "@types/react": "18.3.12", "@types/three": "0.170.0" }
+  "devDependencies": {
+    "typescript": "5.6.3",
+    "@types/react": "18.3.12",
+    "@types/three": "0.170.0"
+  }
 }
