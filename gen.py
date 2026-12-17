@@ -2,6 +2,7 @@ import json, os, sys, urllib.request
 
 topic = sys.argv[1]
 facts = os.environ.get("FACTS", "")
+story = os.environ.get("STORY", "").strip()
 MODEL = "gpt-oss:20b"
 opts = {
     "place": ["city", "space", "ocean", "desert", "forest", "room"],
@@ -16,7 +17,9 @@ schema = {"type": "object", "required": ["scenes"], "properties": {
     "scenes": {"type": "array", "minItems": 6, "maxItems": 6, "items": item}}}
 prompt = f"""Plan an 18-second vertical video, 6 scenes, about: {topic}
 Facts you may use: {facts or "none given, so avoid specific numbers, dates and claims about real people"}
-Scene 1 is a strong hook, the last is a payoff. Pick visuals that match each caption.
+Scene 1 is a hook of at most 7 words that opens a curiosity gap; the last scene pays it off. Each scene adds something new. Never use a hook the video does not deliver on.
+{"Retell this story in order, keeping its meaning, and add no facts: " + story if story else "Write the story yourself."}
+ Pick visuals that match each caption.
 Captions are at most 50 characters. Allowed values: {json.dumps(opts)}
 Reply with JSON only: {{"scenes": [{{"place": "", "prop": "", "action": "", "camera": "", "caption": ""}}]}}"""
 

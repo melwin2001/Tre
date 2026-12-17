@@ -26,6 +26,22 @@ const Decor = ({place, c}: {place: string; c: string}) => (
   </>
 );
 
+const Extras = ({place, frame}: {place: string; frame: number}) => (
+  <>
+    {place === 'space' && Array.from({length: 60}, (_, i) =>
+      <Ball key={i} p={[((i * 37) % 80) / 10 - 4, ((i * 53) % 100) / 10 - 3, -4]} r={0.02 + (i % 3) * 0.01} c="#ffffff" />)}
+    {['city', 'desert', 'forest', 'ocean'].includes(place) && [0, 1, 2].map((i) => (
+      <group key={i} position={[((frame * 0.008 + i * 3) % 9) - 4.5, 2 + i * 0.7, -4]}>
+        {[-0.4, 0, 0.4].map((x) => <Ball key={x} p={[x, x === 0 ? 0.15 : 0, 0]} r={0.35} c="#ffffff" />)}
+      </group>))}
+    {place === 'city' && [-3, -1.8, 1.8, 3].flatMap((x, i) => Array.from({length: 1 + i % 3}, (_, row) =>
+      [-0.18, 0.18].map((dx) => <Box key={`${i}-${row}-${dx}`} p={[x + dx, -2 + row * 0.5, -2.58]} s={[0.18, 0.22, 0.04]} c="#ffe27a" />)))}
+    {place === 'forest' && [-3, -1.8, 1.8, 3].map((x, i) => <Ball key={x} p={[x, -1.3 + (i % 3) / 2, -3]} r={0.7} c="#3f8f45" />)}
+    {place === 'room' && <><Box p={[0, 0.8, -3.5]} s={[2.2, 1.6, 0.1]} c="#6e4a2a" /><Box p={[0, 0.8, -3.4]} s={[1.9, 1.3, 0.05]} c="#9fd3ff" /></>}
+    <mesh position={[-1.2, -2.48, 1]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.6, 32]} /><meshBasicMaterial color="#000000" transparent opacity={0.25} /></mesh>
+  </>
+);
+
 const Prop = ({name, f}: {name: string; f: number}) => {
   if (name === 'rocket') return <group position={[0, Math.max(0, f - 30) * 0.08, 0]}>
     <Box p={[0, 1, 0]} s={[0.7, 1.8, 0.7]} c="#eeeeee" /><Ball p={[0, 2, 0]} r={0.36} c="#d23b2b" />
@@ -51,6 +67,8 @@ const Man = ({action, f}: {action: string; f: number}) => {
       <Box p={[0, 0.95, 0]} s={[0.55, 0.8, 0.35]} c="#2f3e75" />
       <Ball p={[0, 1.65, 0]} r={0.3} c="#f1c29a" />
       {[-0.1, 0.1].map((dx) => <Ball key={dx} p={[dx, 1.7, 0.28]} r={action === 'shock' ? 0.07 : 0.045} c="#111111" />)}
+      <Box p={[0, 1.5, 0.3]} s={action === 'shock' ? [0.12, 0.14, 0.04] : [0.2, 0.04, 0.04]} c="#7a2e2e" />
+      <Ball p={[0, 1.8, -0.04]} r={0.29} c="#3b2417" />
       {[-1, 1].map((s) => (
         <group key={s}>
           <group position={[s * 0.35, 1.3, 0]} rotation={[0, 0, s * arms]}><Box p={[0, -0.3, 0]} s={[0.15, 0.65, 0.15]} c="#2f3e75" /></group>
@@ -67,7 +85,10 @@ export const Short = () => {
   const scene = story.scenes[Math.min(Math.floor(frame / 90), story.scenes.length - 1)];
   const f = frame % 90;
   const [sky, ground, deco] = places[scene.place];
-  const zoom = scene.camera === 'closeup' ? 1.25 + f * 0.001 : 1 + f * 0.0008;
+  const punch = Math.max(0, 1 - f / 8) * 0.18;
+  const words = scene.caption.split(' ');
+  const shown = Math.min(words.length, 1 + Math.floor(f / 6));
+  const zoom = punch + (scene.camera === 'closeup' ? 1.25 + f * 0.001 : 1 + f * 0.0008);
   const turn = scene.camera === 'orbit' ? (f - 45) * 0.006 : 0;
 
   return (
@@ -78,6 +99,7 @@ export const Short = () => {
         <group scale={zoom} rotation={[0.1, turn, 0]}>
           <Box p={[0, -2.8, -1]} s={[12, 0.6, 8]} c={ground} />
           <Decor place={scene.place} c={deco} />
+          <Extras place={scene.place} frame={frame} />
           <group position={[0, -2.5, 0]}>
             <Man action={scene.action} f={f} />
             <group position={[1, 0, 0]}><Prop name={scene.prop} f={f} /></group>
@@ -85,9 +107,13 @@ export const Short = () => {
         </group>
       </ThreeCanvas>
       <div style={{position: 'absolute', top: 260, left: 90, right: 90, textAlign: 'center', fontFamily: 'sans-serif',
-        fontWeight: 900, fontSize: 68, color: 'white', WebkitTextStroke: '12px black', paintOrder: 'stroke fill'}}>
-        {scene.caption}
+        fontWeight: 900, fontSize: frame < 90 ? 100 : 72, color: 'white', WebkitTextStroke: '14px black', paintOrder: 'stroke fill'}}>
+        {(frame < 90 ? words : words.slice(0, shown)).map((w, i) => (
+          <span key={i} style={{color: i === shown - 1 ? '#ffe135' : 'white'}}>{w} </span>
+        ))}
       </div>
+      <div style={{position: 'absolute', top: 0, left: 0, height: 14, width: `${(frame / 539) * 100}%`, background: '#ffe135'}} />
+      <AbsoluteFill style={{background: 'white', opacity: frame >= 90 ? Math.max(0, 1 - f / 5) * 0.6 : 0}} />
     </AbsoluteFill>
   );
 };
