@@ -70,6 +70,7 @@ Coordinate system: Y is up, floor/ground is at Y = 0. Center of action is near [
 Camera typically lives between Z = 6 and Z = 22, looking at [0, 1.5, 0].
 
 Build rich, topic-accurate 3D scenes:
+- Keep each composite object to 3-8 parts and keep JSON concise with valid commas.
 - Use `type: "composite"` with `parts` to construct ANY topic-specific object (hospital beds,
   heart monitors, walls, windows, doors, vehicles, machines, furniture, anatomical models, etc.).
 - You may also use low-level primitives (box, sphere, cylinder, cone, torus, capsule, plane,
