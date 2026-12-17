@@ -35,17 +35,108 @@ def _extract_balanced_json(text: str) -> Optional[str]:
     return text[start:]
 
 
-def _repair_json_text(raw: str) -> str:
-    """Fix common LLM JSON syntax slips: trailing commas, missing commas between lines/items."""
+def _repair_json_state_machine(raw: str) -> str:
+    """Walk JSON characters respecting strings/escapes to fix missing commas & trailing commas."""
     s = raw.strip()
-    # Strip markdown fences if present
     s = re.sub(r"^```(?:json)?\s*", "", s, flags=re.IGNORECASE)
     s = re.sub(r"\s*```$", "", s)
-    # Remove trailing commas before } or ]
-    s = re.sub(r",\s*([}\]])", r"\1", s)
-    # Insert missing comma between closing brace/bracket/quote/number and next key/object/array
-    s = re.sub(r'([}\]"0-9])\s*\n(\s*["{\[])', r"\1,\n\2", s)
-    return s
+
+    out: List[str] = []
+    in_str = False
+    escape = False
+    last_tok = "open"
+    n = len(s)
+    i = 0
+
+    def next_non_ws(idx: int) -> Optional[str]:
+        while idx < n and s[idx].isspace():
+            idx += 1
+        return s[idx] if idx < n else None
+
+    while i < n:
+        ch = s[i]
+        if in_str:
+            out.append(ch)
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == '"':
+                in_str = False
+                last_tok = "val"
+            i += 1
+            continue
+
+        if ch.isspace():
+            out.append(ch)
+            i += 1
+            continue
+
+        if ch == '"':
+            if last_tok == "val":
+                out.append(",")
+            in_str = True
+            out.append(ch)
+            i += 1
+            continue
+
+        if ch in "{[":
+            if last_tok == "val":
+                out.append(",")
+            out.append(ch)
+            last_tok = "open"
+            i += 1
+            continue
+
+        if ch in "}]":
+            j = len(out) - 1
+            while j >= 0 and out[j].isspace():
+                j -= 1
+            if j >= 0 and out[j] == ",":
+                out[j] = ""
+            out.append(ch)
+            last_tok = "val"
+            i += 1
+            continue
+
+        if ch == ":":
+            out.append(ch)
+            last_tok = "colon"
+            i += 1
+            continue
+
+        if ch == ",":
+            nxt = next_non_ws(i + 1)
+            if nxt in ("}", "]"):
+                i += 1
+                continue
+            out.append(ch)
+            last_tok = "comma"
+            i += 1
+            continue
+
+        m = re.match(r"^(?:-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)", s[i:])
+        if m:
+            if last_tok == "val":
+                out.append(",")
+            token = m.group(0)
+            out.append(token)
+            last_tok = "val"
+            i += len(token)
+            continue
+
+        out.append(ch)
+        i += 1
+
+    repaired = "".join(out)
+    open_braces = repaired.count("{") - repaired.count("}")
+    open_brackets = repaired.count("[") - repaired.count("]")
+    if open_brackets > 0:
+        repaired += "]" * open_brackets
+    if open_braces > 0:
+        repaired += "}" * open_braces
+    repaired = re.sub(r",\s*([}\]])", r"\1", repaired)
+    return repaired
 
 
 def parse_llm_json(text: str) -> Dict[str, Any]:
@@ -59,16 +150,7 @@ def parse_llm_json(text: str) -> Dict[str, Any]:
     except json.JSONDecodeError:
         pass
 
-    repaired = _repair_json_text(candidate)
-    # If output was truncated mid-stream, try closing open braces/brackets
-    open_braces = repaired.count("{") - repaired.count("}")
-    open_brackets = repaired.count("[") - repaired.count("]")
-    if open_brackets > 0:
-        repaired += "]" * open_brackets
-    if open_braces > 0:
-        repaired += "}" * open_braces
-    repaired = re.sub(r",\s*([}\]])", r"\1", repaired)
-
+    repaired = _repair_json_state_machine(candidate)
     parsed = json.loads(repaired)
     if not isinstance(parsed, dict):
         raise ValueError(f"Parsed JSON root was not an object: {type(parsed).__name__}")
@@ -94,7 +176,7 @@ class OllamaClient:
         schema: Optional[Dict[str, Any]] = None,
         think: str = "low",
         temperature: float = 0.7,
-        num_predict: int = 2048,
+        num_predict: int = 3072,
     ) -> Dict[str, Any]:
         body: Dict[str, Any] = {
             "model": self.model,
