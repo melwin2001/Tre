@@ -25,6 +25,6 @@ export const CameraRig: React.FC<{camera?: CameraSpec; progress: number}> = ({ca
   }
 
   threeCam.position.set(x, y, z);
-  threeCam.lookAt(lookAt[0], lookAt[1], lookAt[2]);
+  threeCam.lookAt((lookAt[0] ?? 0), (lookAt[1] ?? 1.4), (lookAt[2] ?? 0));
   return null;
 };

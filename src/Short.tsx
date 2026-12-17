@@ -9,7 +9,7 @@ import {InfographicScene} from '../renderers/InfographicScene';
 import {MapScene} from '../renderers/MapScene';
 import {TimelineScene} from '../renderers/TimelineScene';
 
-const story = rawStory as StoryPlan;
+const story = rawStory as unknown as StoryPlan;
 
 export const Short: React.FC = () => {
   const frame = useCurrentFrame();

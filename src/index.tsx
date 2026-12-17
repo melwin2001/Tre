@@ -4,7 +4,7 @@ import {Short} from './Short';
 import rawStory from '../story.json';
 import type {StoryPlan} from '../scene_engine/types';
 
-const story = rawStory as StoryPlan;
+const story = rawStory as unknown as StoryPlan;
 const FPS = 30;
 const totalFrames = Math.max(
   FPS,
