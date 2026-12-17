@@ -8,8 +8,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          unzip -o viral-scenes.zip -x '.github/*'
-          rm viral-scenes.zip
+          unzip -o viral-reel.zip -x '.github/*'
+          rm viral-reel.zip
           git config user.name github-actions
           git config user.email github-actions@github.com
           git add -A
