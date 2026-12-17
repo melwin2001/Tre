@@ -35,7 +35,8 @@ jobs:
           FACTS: ${{ inputs.facts }}
           STORY: ${{ inputs.story }}
           ENABLE_AUDIO: ${{ inputs.enable_audio }}
-        run: python3 gen.py "$TOPIC"
+          PYTHONUNBUFFERED: "1"
+        run: python3 -u gen.py "$TOPIC"
       - uses: actions/setup-node@v4
         with:
           node-version: 20
