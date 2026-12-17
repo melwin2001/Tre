@@ -112,6 +112,16 @@ export const Short = () => {
           <span key={i} style={{color: i === shown - 1 ? '#ffe135' : 'white'}}>{w} </span>
         ))}
       </div>
+      {story.compare && (scene === story.scenes[3] || scene === story.scenes[4]) && (
+        <div style={{position: 'absolute', left: 70, right: 70, top: 620, padding: 40, borderRadius: 30, background: 'rgba(0,0,0,0.8)', color: 'white', fontFamily: 'sans-serif', fontWeight: 800, fontSize: 40}}>
+          {[[story.compare.aName, story.compare.a, '#ffe135'], [story.compare.bName, story.compare.b, '#59d0ff']].map(([n, v, c]) => (
+            <div key={String(n)} style={{marginBottom: 36}}>
+              <div>{n}: {Math.round(Number(v)).toLocaleString('en-US')} km</div>
+              <div style={{height: 56, marginTop: 12, background: String(c), width: `${(Number(v) / Math.max(story.compare!.a, story.compare!.b)) * Math.min(1, f / 40) * 100}%`}} />
+            </div>
+          ))}
+        </div>
+      )}
       <div style={{position: 'absolute', top: 0, left: 0, height: 14, width: `${(frame / 539) * 100}%`, background: '#ffe135'}} />
       <AbsoluteFill style={{background: 'white', opacity: frame >= 90 ? Math.max(0, 1 - f / 5) * 0.6 : 0}} />
     </AbsoluteFill>
