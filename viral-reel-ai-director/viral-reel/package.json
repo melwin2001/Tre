@@ -1,0 +1,33 @@
+{
+  "name": "viral-reel-ai-director",
+  "private": true,
+  "dependencies": {
+    "@react-three/fiber": "8.17.10",
+    "@remotion/bundler": "4.0.300",
+    "@remotion/cli": "4.0.300",
+    "@remotion/renderer": "4.0.300",
+    "@remotion/three": "4.0.300",
+    "d3-geo": "^3.1.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.300",
+    "three": "0.170.0",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  },
+  "devDependencies": {
+    "@types/d3-geo": "^3.1.0",
+    "@types/node": "^22.20.8",
+    "@types/react": "18.3.12",
+    "@types/three": "0.170.0",
+    "@types/topojson-client": "^3.1.5",
+    "typescript": "5.6.3"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "python3 tests/test_validation.py && tsc --noEmit",
+    "studio": "remotion studio src/index.tsx",
+    "render": "remotion render src/index.tsx Viral out/short.mp4 --gl=swangle --log=verbose",
+    "mock": "tests/run_mock_pipeline.sh"
+  }
+}

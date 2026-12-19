@@ -1,0 +1,125 @@
+name: render-short
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Topic or story idea (empty = AI fun-fact comparison)"
+        required: false
+      facts:
+        description: "Facts the video may use (when given, every number in the video must come from here)"
+        required: false
+      story:
+        description: "Your own story to retell (empty = the AI writes it)"
+        required: false
+      revision_rounds:
+        description: "AI quality-control revision rounds (0 disables)"
+        default: "2"
+      preview_frames:
+        description: "Preview frames rendered per scene for QC (1-3)"
+        default: "2"
+      vision_model:
+        description: "OPTIONAL local vision model (e.g. qwen2.5vl:7b) that inspects preview frames. Empty = pixel/geometry checks only"
+        required: false
+      render_scale:
+        description: "Final render scale (1 = 1080x1920; 0.5 = 540x960, ~4x faster)"
+        default: "1"
+
+env:
+  PYTHONUNBUFFERED: "1"          # every log line appears immediately in the Actions console
+  OLLAMA_MODEL: gpt-oss:20b
+  OLLAMA_THINK: medium            # low | medium | high
+  OLLAMA_NUM_CTX: "16384"
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc && df -h /
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies (npm, python, espeak-ng, browser libs)
+        run: |
+          set -x
+          npm ci || npm install
+          pip install numpy pillow
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq espeak-ng ffmpeg
+          sudo apt-get install -y -qq libnss3 libdbus-1-3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libgbm1 libasound2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libpango-1.0-0 libcairo2 || true
+          node -v; python3 -V; espeak-ng --version | head -1
+
+      - name: Self-tests (typecheck + validation/QC unit tests)
+        run: |
+          npx tsc --noEmit
+          python3 tests/test_validation.py
+
+      - name: Start Ollama and pull the local models
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          if ! curl -fs localhost:11434/api/tags >/dev/null; then (nohup ollama serve > ollama.log 2>&1 &); fi
+          for i in $(seq 1 60); do curl -fs localhost:11434/api/tags >/dev/null && break; sleep 2; done
+          ollama pull "$OLLAMA_MODEL"
+          if [ -n "${VISION_MODEL}" ]; then ollama pull "${VISION_MODEL}"; fi
+          ollama list
+        env:
+          VISION_MODEL: ${{ inputs.vision_model }}
+
+      - name: "AI film crew: story, characters, scenes, QC, revisions, audio (verbose log)"
+        timeout-minutes: 300
+        env:
+          TOPIC: ${{ inputs.topic }}
+          FACTS: ${{ inputs.facts }}
+          STORY: ${{ inputs.story }}
+          REVISION_ROUNDS: ${{ inputs.revision_rounds }}
+          PREVIEW_FRAMES: ${{ inputs.preview_frames }}
+          OLLAMA_VISION_MODEL: ${{ inputs.vision_model }}
+          PREVIEW_SCALE: "0.5"
+        run: |
+          set -o pipefail
+          mkdir -p out/logs
+          python3 gen.py 2>&1 | tee out/logs/gen.log
+
+      - name: Job summary
+        if: always()
+        run: python3 quality/summary.py >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Stop Ollama (free RAM for the render)
+        run: |
+          sudo systemctl stop ollama || true
+          pkill -f "ollama" || true
+          free -m
+
+      - name: Render final video with Remotion (verbose log)
+        timeout-minutes: 240
+        run: |
+          set -o pipefail
+          npx remotion render src/index.tsx Viral out/short.mp4 --gl=swangle --log=verbose --scale="${{ inputs.render_scale }}" 2>&1 | tee out/logs/render.log
+
+      - name: Verify the output video
+        run: |
+          ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,r_frame_rate,duration -of default=nw=1 out/short.mp4 | tee out/logs/ffprobe.txt
+          ls -la out/short.mp4
+          test -s out/short.mp4
+
+      - name: Upload video, plan, previews and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: short
+          path: |
+            out/short.mp4
+            story.json
+            out/work/
+            out/logs/
+            ollama.log
+          if-no-files-found: warn

@@ -1,0 +1,2776 @@
+{
+ "title": "Four Friends of Larch Hill",
+ "genre": "warm adventure",
+ "style": "stylized low-poly 3D animation with cinematic lighting",
+ "tone": "cozy, adventurous, hopeful",
+ "logline": "Four friends who share a cabin in the hills face a storm together and find that home is each other.",
+ "music_mood": "warm",
+ "video": {
+  "fps": 30,
+  "width": 1080,
+  "height": 1920
+ },
+ "characters": [
+  {
+   "id": "maya",
+   "name": "Maya",
+   "role": "the impulsive cook",
+   "personality": "the impulsive cook",
+   "description": "Maya, ponytail hair, jacket",
+   "body": {
+    "height": 1.66,
+    "build": 1.0,
+    "head": 1.05,
+    "gender_expression": "feminine"
+   },
+   "skin": "#e8b88f",
+   "eyes": "#3a2a1a",
+   "hair": {
+    "style": "ponytail",
+    "color": "#b5381e"
+   },
+   "outfit": {
+    "top": "#4f8a4b",
+    "bottom": "#3b4a6b",
+    "shoes": "#5a3b25",
+    "style": "jacket",
+    "accent": "#2f5d34"
+   },
+   "accessories": [
+    "backpack"
+   ],
+   "variants": {
+    "storm": {
+     "top": "#e0a800",
+     "style": "raincoat"
+    }
+   }
+  },
+  {
+   "id": "jonas",
+   "name": "Jonas",
+   "role": "the quiet navigator",
+   "personality": "the quiet navigator",
+   "description": "Jonas, short hair, coat",
+   "body": {
+    "height": 1.86,
+    "build": 1.15,
+    "head": 1.0,
+    "gender_expression": "masculine"
+   },
+   "skin": "#8d5a3b",
+   "eyes": "#3a2a1a",
+   "hair": {
+    "style": "short",
+    "color": "#1d1410"
+   },
+   "outfit": {
+    "top": "#8a5a34",
+    "bottom": "#2b2b33",
+    "shoes": "#1a1a1a",
+    "style": "coat",
+    "accent": "#2e4a78"
+   },
+   "accessories": [
+    "glasses",
+    "beard",
+    "cap"
+   ],
+   "variants": {
+    "storm": {
+     "top": "#2e4a78",
+     "style": "raincoat"
+    }
+   }
+  },
+  {
+   "id": "priya",
+   "name": "Priya",
+   "role": "the dreamer",
+   "personality": "the dreamer",
+   "description": "Priya, long hair, sweater",
+   "body": {
+    "height": 1.7,
+    "build": 0.9,
+    "head": 1.0,
+    "gender_expression": "feminine"
+   },
+   "skin": "#c98a5e",
+   "eyes": "#3a2a1a",
+   "hair": {
+    "style": "long",
+    "color": "#120c0a"
+   },
+   "outfit": {
+    "top": "#d9a3c2",
+    "bottom": "#3a3f5c",
+    "shoes": "#7a4a2a",
+    "style": "sweater",
+    "accent": "#8e3a5a"
+   },
+   "accessories": [
+    "scarf"
+   ],
+   "variants": {
+    "storm": {
+     "top": "#e8c500",
+     "style": "raincoat"
+    }
+   }
+  },
+  {
+   "id": "leo",
+   "name": "Leo",
+   "role": "the youngest, always laughing",
+   "personality": "the youngest, always laughing",
+   "description": "Leo, curly hair, hoodie",
+   "body": {
+    "height": 1.45,
+    "build": 0.85,
+    "head": 1.25,
+    "gender_expression": "neutral"
+   },
+   "skin": "#f1cba5",
+   "eyes": "#2d5a8a",
+   "hair": {
+    "style": "curly",
+    "color": "#6b3f1d"
+   },
+   "outfit": {
+    "top": "#3a78c2",
+    "bottom": "#55633a",
+    "shoes": "#2a2a2a",
+    "style": "hoodie"
+   },
+   "accessories": [],
+   "variants": {
+    "storm": {
+     "top": "#c23a3a",
+     "style": "raincoat"
+    }
+   }
+  }
+ ],
+ "prefabs": {
+  "pine": {
+   "shape": "group",
+   "children": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.14,
+      0.22,
+      1.6
+     ],
+     "position": [
+      0.0,
+      0.8,
+      0.0
+     ],
+     "material": {
+      "color": "#5a3b25",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "cone",
+     "size": [
+      1.3,
+      2.2
+     ],
+     "position": [
+      0.0,
+      2.5,
+      0.0
+     ],
+     "material": {
+      "color": "#2f6b3a",
+      "roughness": 0.85,
+      "metalness": 0,
+      "flat": true
+     }
+    },
+    {
+     "shape": "cone",
+     "size": [
+      1.0,
+      1.9
+     ],
+     "position": [
+      0.0,
+      3.6,
+      0.0
+     ],
+     "material": {
+      "color": "#37783f",
+      "roughness": 0.85,
+      "metalness": 0,
+      "flat": true
+     }
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.7,
+      1.5
+     ],
+     "position": [
+      0.0,
+      4.6,
+      0.0
+     ],
+     "material": {
+      "color": "#3f8a47",
+      "roughness": 0.85,
+      "metalness": 0,
+      "flat": true
+     }
+    }
+   ]
+  },
+  "cabin": {
+   "shape": "group",
+   "children": [
+    {
+     "shape": "box",
+     "size": [
+      6.0,
+      3.0,
+      5.0
+     ],
+     "position": [
+      0.0,
+      1.5,
+      0.0
+     ],
+     "material": {
+      "color": "#8a5a34",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "extrude",
+     "size": [
+      5.8
+     ],
+     "profile": [
+      [
+       -3.5,
+       0.0
+      ],
+      [
+       3.5,
+       0.0
+      ],
+      [
+       0.0,
+       2.3
+      ]
+     ],
+     "position": [
+      0.0,
+      3.0,
+      0.0
+     ],
+     "material": {
+      "color": "#6b2f22",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      1.1,
+      2.1,
+      0.12
+     ],
+     "position": [
+      0.0,
+      1.05,
+      2.53
+     ],
+     "material": {
+      "color": "#4a2f1a",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      1.1,
+      1.0,
+      0.1
+     ],
+     "position": [
+      -1.9,
+      1.8,
+      2.52
+     ],
+     "material": {
+      "color": "#ffd27a",
+      "roughness": 0.85,
+      "metalness": 0,
+      "emissive_intensity": 1.2,
+      "emissive": "#ffb347"
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      1.1,
+      1.0,
+      0.1
+     ],
+     "position": [
+      1.9,
+      1.8,
+      2.52
+     ],
+     "material": {
+      "color": "#ffd27a",
+      "roughness": 0.85,
+      "metalness": 0,
+      "emissive_intensity": 1.2,
+      "emissive": "#ffb347"
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.7,
+      2.2,
+      0.7
+     ],
+     "position": [
+      1.8,
+      4.0,
+      -1.0
+     ],
+     "material": {
+      "color": "#7d7d7d",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      7.0,
+      0.2,
+      1.6
+     ],
+     "position": [
+      0.0,
+      0.1,
+      3.4
+     ],
+     "material": {
+      "color": "#6e4a2a",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    }
+   ]
+  },
+  "campfire": {
+   "shape": "group",
+   "children": [
+    {
+     "shape": "sphere",
+     "size": [
+      0.22
+     ],
+     "position": [
+      0.0,
+      0.12,
+      0.0
+     ],
+     "material": {
+      "color": "#6f6f6f",
+      "roughness": 0.85,
+      "metalness": 0
+     },
+     "repeat": {
+      "count": 9,
+      "layout": "ring",
+      "radius": 0.85,
+      "seed": 3
+     }
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.09,
+      0.09,
+      1.2
+     ],
+     "position": [
+      0.0,
+      0.18,
+      0.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      80.0
+     ],
+     "material": {
+      "color": "#4a2f1a",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.09,
+      0.09,
+      1.2
+     ],
+     "position": [
+      0.0,
+      0.2,
+      0.0
+     ],
+     "rotation": [
+      0.0,
+      90.0,
+      80.0
+     ],
+     "material": {
+      "color": "#3d2615",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.09,
+      0.09,
+      1.2
+     ],
+     "position": [
+      0.0,
+      0.22,
+      0.0
+     ],
+     "rotation": [
+      0.0,
+      45.0,
+      80.0
+     ],
+     "material": {
+      "color": "#52341d",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    }
+   ]
+  },
+  "rock": {
+   "shape": "sphere",
+   "size": [
+    1.0,
+    0.6,
+    0.8
+   ],
+   "material": {
+    "color": "#74706a",
+    "roughness": 0.85,
+    "metalness": 0,
+    "flat": true
+   }
+  },
+  "lantern": {
+   "shape": "group",
+   "anim": {
+    "position.y": "sin(t*2)*0.05",
+    "rotation.z": "sin(t*1.7)*6"
+   },
+   "children": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.12,
+      0.12,
+      0.3
+     ],
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "material": {
+      "color": "#222",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.1
+     ],
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "material": {
+      "color": "#ffd27a",
+      "roughness": 0.85,
+      "metalness": 0,
+      "emissive_intensity": 2.5,
+      "emissive": "#ffb347"
+     }
+    }
+   ]
+  },
+  "table": {
+   "shape": "group",
+   "children": [
+    {
+     "shape": "box",
+     "size": [
+      3.2,
+      0.12,
+      1.5
+     ],
+     "position": [
+      0.0,
+      0.95,
+      0.0
+     ],
+     "material": {
+      "color": "#a8754a",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.14,
+      0.95,
+      0.14
+     ],
+     "position": [
+      -1.4,
+      0.47,
+      -0.6
+     ],
+     "material": {
+      "color": "#7a5130",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.14,
+      0.95,
+      0.14
+     ],
+     "position": [
+      -1.4,
+      0.47,
+      0.6
+     ],
+     "material": {
+      "color": "#7a5130",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.14,
+      0.95,
+      0.14
+     ],
+     "position": [
+      1.4,
+      0.47,
+      -0.6
+     ],
+     "material": {
+      "color": "#7a5130",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.14,
+      0.95,
+      0.14
+     ],
+     "position": [
+      1.4,
+      0.47,
+      0.6
+     ],
+     "material": {
+      "color": "#7a5130",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    }
+   ]
+  },
+  "stool": {
+   "shape": "group",
+   "children": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.28,
+      0.28,
+      0.08
+     ],
+     "position": [
+      0.0,
+      0.5,
+      0.0
+     ],
+     "material": {
+      "color": "#9a6a3e",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.05,
+      0.05,
+      0.5
+     ],
+     "position": [
+      0.0,
+      0.25,
+      0.0
+     ],
+     "material": {
+      "color": "#6e4a2a",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    }
+   ]
+  },
+  "pancakes": {
+   "shape": "group",
+   "children": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.3,
+      0.3,
+      0.05
+     ],
+     "position": [
+      0.0,
+      0.04,
+      0.0
+     ],
+     "material": {
+      "color": "#d99a4a",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.3,
+      0.3,
+      0.05
+     ],
+     "position": [
+      0.0,
+      0.09,
+      0.0
+     ],
+     "material": {
+      "color": "#d99a4a",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.3,
+      0.3,
+      0.05
+     ],
+     "position": [
+      0.0,
+      0.14,
+      0.0
+     ],
+     "material": {
+      "color": "#d99a4a",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.3,
+      0.3,
+      0.05
+     ],
+     "position": [
+      0.0,
+      0.19,
+      0.0
+     ],
+     "material": {
+      "color": "#d99a4a",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.32,
+      0.32,
+      0.02
+     ],
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "material": {
+      "color": "#f2f2f2",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    }
+   ]
+  },
+  "log_bridge": {
+   "shape": "group",
+   "children": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.28,
+      0.28,
+      7.0
+     ],
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      90.0
+     ],
+     "material": {
+      "color": "#6a4528",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    }
+   ]
+  }
+ },
+ "scenes": [
+  {
+   "id": "s1",
+   "purpose": "hook + establish world",
+   "narration": "Four friends. One cabin. A hill that hides a secret.",
+   "caption": "A HILL WITH A SECRET",
+   "renderer": "cinematic3d",
+   "duration": 5.951,
+   "visual_description": "Aerial reveal of a misty mountain range, pine forest, a river and a lone wooden cabin with chimney smoke at dawn.",
+   "style": "dawn aerial",
+   "palette": [
+    "#ffc58a",
+    "#4f6fb0",
+    "#4a7a3a"
+   ],
+   "sky": {
+    "top": "#4f6fb0",
+    "bottom": "#ffc58a",
+    "sun": {
+     "azimuth": 150.0,
+     "elevation": 7.0,
+     "color": "#ffb066",
+     "intensity": 2.6,
+     "size": 110.0
+    },
+    "clouds": {
+     "count": 14,
+     "height": 70.0,
+     "color": "#ffe3c8",
+     "opacity": 0.8,
+     "area": 400.0,
+     "speed": 1.5
+    }
+   },
+   "fog": {
+    "color": "#f3cfae",
+    "near": 60.0,
+    "far": 330.0
+   },
+   "terrain": {
+    "size": [
+     220.0,
+     220.0
+    ],
+    "resolution": 110,
+    "seed": 7,
+    "height": 9.0,
+    "frequency": 0.035,
+    "octaves": 5,
+    "ridged": true,
+    "base_color": "#4a7a3a",
+    "high_color": "#f2f4f8",
+    "rock_color": "#6d675e",
+    "snow_line": 20.0,
+    "water_level": -0.2,
+    "flatten": [
+     {
+      "center": [
+       0.0,
+       0.0
+      ],
+      "radius": 12.0,
+      "height": 2.0
+     }
+    ],
+    "river": {
+     "path": [
+      [
+       -90.0,
+       -60.0
+      ],
+      [
+       -40.0,
+       -30.0
+      ],
+      [
+       -10.0,
+       25.0
+      ],
+      [
+       30.0,
+       60.0
+      ],
+      [
+       60.0,
+       110.0
+      ]
+     ],
+     "width": 5.0,
+     "depth": 2.0
+    }
+   },
+   "objects": [
+    {
+     "shape": "ref",
+     "ref": "cabin",
+     "position": [
+      0.0,
+      2.0,
+      0.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "pine",
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "repeat": {
+      "count": 380,
+      "layout": "scatter",
+      "area": [
+       190.0,
+       190.0
+      ],
+      "seed": 4,
+      "scale_jitter": [
+       0.7,
+       1.5
+      ],
+      "rot_jitter_y": true,
+      "on_terrain": true,
+      "avoid": {
+       "center": [
+        0.0,
+        0.0
+       ],
+       "radius": 14.0
+      }
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "rock",
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "repeat": {
+      "count": 50,
+      "layout": "scatter",
+      "area": [
+       190.0,
+       190.0
+      ],
+      "seed": 9,
+      "scale_jitter": [
+       0.8,
+       3.0
+      ],
+      "rot_jitter_y": true,
+      "on_terrain": true
+     }
+    }
+   ],
+   "effects": [
+    {
+     "type": "smoke",
+     "position": [
+      1.8,
+      6.3,
+      -1.0
+     ],
+     "area": [
+      0.5,
+      4.0,
+      0.5
+     ],
+     "count": 90,
+     "size": 0.9,
+     "speed": 1,
+     "wind": [
+      0.5,
+      0.2
+     ]
+    }
+   ],
+   "camera": {
+    "fov": 50,
+    "shots": [
+     {
+      "type": "aerial",
+      "start": 0.0,
+      "end": 5.951,
+      "from": [
+       95.0,
+       55.0,
+       95.0
+      ],
+      "to": [
+       22.0,
+       18.0,
+       34.0
+      ],
+      "look_at": [
+       0.0,
+       4.0,
+       0.0
+      ],
+      "look_at_to": [
+       0.0,
+       3.0,
+       0.0
+      ],
+      "fov": 55.0,
+      "fov_to": 45.0,
+      "ease": "inout"
+     }
+    ]
+   },
+   "transition": {
+    "type": "fade",
+    "duration": 0.5
+   },
+   "ambience": "wind",
+   "sfx": [
+    {
+     "type": "whoosh",
+     "at": 0.108,
+     "gain": 1
+    }
+   ]
+  },
+  {
+   "id": "s2",
+   "purpose": "introduce friends",
+   "narration": "Every morning starts the same way, with Maya burning the pancakes.",
+   "caption": "MORNING IN THE CABIN",
+   "renderer": "cinematic3d",
+   "duration": 6.0,
+   "visual_description": "Warm cabin interior; four friends around a wooden table; Maya cooks.",
+   "style": "warm interior",
+   "palette": [
+    "#3a2415",
+    "#ffb347"
+   ],
+   "background": "#2a1c14",
+   "exposure": 1.15,
+   "objects": [
+    {
+     "shape": "box",
+     "size": [
+      16.0,
+      0.3,
+      12.0
+     ],
+     "position": [
+      0.0,
+      -0.15,
+      0.0
+     ],
+     "material": {
+      "color": "#8a6040",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      16.0,
+      6.0,
+      0.3
+     ],
+     "position": [
+      0.0,
+      3.0,
+      -6.0
+     ],
+     "material": {
+      "color": "#b08a5e",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.3,
+      6.0,
+      12.0
+     ],
+     "position": [
+      -8.0,
+      3.0,
+      0.0
+     ],
+     "material": {
+      "color": "#a77f55",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.3,
+      6.0,
+      12.0
+     ],
+     "position": [
+      8.0,
+      3.0,
+      0.0
+     ],
+     "material": {
+      "color": "#a77f55",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      3.4,
+      2.4,
+      0.15
+     ],
+     "position": [
+      -3.5,
+      3.0,
+      -5.8
+     ],
+     "material": {
+      "color": "#bfe4ff",
+      "roughness": 0.85,
+      "metalness": 0,
+      "emissive_intensity": 0.9,
+      "emissive": "#ffd9a0"
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      3.6,
+      0.2,
+      0.2
+     ],
+     "position": [
+      -3.5,
+      4.3,
+      -5.75
+     ],
+     "material": {
+      "color": "#4a2f1a",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      3.6,
+      0.2,
+      0.2
+     ],
+     "position": [
+      -3.5,
+      1.7,
+      -5.75
+     ],
+     "material": {
+      "color": "#4a2f1a",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      3.0,
+      2.2,
+      1.2
+     ],
+     "position": [
+      5.5,
+      1.1,
+      -5.2
+     ],
+     "material": {
+      "color": "#555a60",
+      "roughness": 0.85,
+      "metalness": 0.3
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      2.8,
+      0.1,
+      1.0
+     ],
+     "position": [
+      5.5,
+      2.25,
+      -5.2
+     ],
+     "material": {
+      "color": "#222",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "table",
+     "position": [
+      0.0,
+      0.0,
+      -1.2
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "stool",
+     "position": [
+      -1.2,
+      0.0,
+      0.3
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "stool",
+     "position": [
+      1.2,
+      0.0,
+      0.3
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "stool",
+     "position": [
+      -1.2,
+      0.0,
+      -2.6
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "stool",
+     "position": [
+      1.2,
+      0.0,
+      -2.6
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "pancakes",
+     "position": [
+      0.0,
+      0.99,
+      -1.2
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "lantern",
+     "position": [
+      0.0,
+      4.6,
+      -1.2
+     ]
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.3,
+      0.26,
+      0.28
+     ],
+     "position": [
+      5.0,
+      2.4,
+      -5.2
+     ],
+     "material": {
+      "color": "#b0b0b0",
+      "roughness": 0.3,
+      "metalness": 0.8
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      2.2,
+      0.06,
+      1.3
+     ],
+     "position": [
+      0.0,
+      0.01,
+      2.6
+     ],
+     "material": {
+      "color": "#8e3a3a",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    }
+   ],
+   "characters": [
+    {
+     "ref": "maya",
+     "position": [
+      4.4,
+      0.0,
+      -4.0
+     ],
+     "rotation_y": 180.0,
+     "action": "cook",
+     "emotion": "happy",
+     "holding": {
+      "shape": "cylinder",
+      "size": [
+       0.18,
+       0.15,
+       0.1
+      ],
+      "material": {
+       "color": "#333",
+       "metalness": 0.8
+      }
+     }
+    },
+    {
+     "ref": "jonas",
+     "position": [
+      -1.2,
+      0.0,
+      0.3
+     ],
+     "rotation_y": 160.0,
+     "action": "sit",
+     "emotion": "neutral"
+    },
+    {
+     "ref": "priya",
+     "position": [
+      1.2,
+      0.0,
+      0.3
+     ],
+     "rotation_y": 200.0,
+     "action": "sit",
+     "emotion": "happy"
+    },
+    {
+     "ref": "leo",
+     "position": [
+      0.0,
+      0.0,
+      1.6
+     ],
+     "rotation_y": 180.0,
+     "action": "wave",
+     "emotion": "happy"
+    }
+   ],
+   "lights": [
+    {
+     "type": "hemisphere",
+     "color": "#ffe2b8",
+     "intensity": 0.9,
+     "ground_color": "#5b3b22"
+    },
+    {
+     "type": "point",
+     "color": "#ffb36b",
+     "intensity": 3.2,
+     "position": [
+      0.0,
+      5.0,
+      1.0
+     ],
+     "distance": 30.0,
+     "cast_shadow": false
+    },
+    {
+     "type": "directional",
+     "color": "#ffe2c0",
+     "intensity": 1.6,
+     "position": [
+      -6.0,
+      9.0,
+      8.0
+     ],
+     "target": [
+      0.0,
+      1.0,
+      -1.0
+     ],
+     "cast_shadow": true
+    }
+   ],
+   "effects": [
+    {
+     "type": "dust",
+     "position": [
+      -3.5,
+      1.0,
+      -2.0
+     ],
+     "area": [
+      6.0,
+      4.0,
+      6.0
+     ],
+     "count": 60,
+     "size": 0.8,
+     "speed": 1,
+     "color": "#ffe9c4"
+    },
+    {
+     "type": "smoke",
+     "position": [
+      5.2,
+      2.4,
+      -5.2
+     ],
+     "area": [
+      0.2,
+      1.5,
+      0.2
+     ],
+     "count": 25,
+     "size": 0.35,
+     "speed": 1
+    }
+   ],
+   "camera": {
+    "fov": 50,
+    "shots": [
+     {
+      "type": "medium",
+      "start": 0.0,
+      "end": 3.2,
+      "from": [
+       0.0,
+       2.4,
+       7.5
+      ],
+      "to": [
+       3.0,
+       2.2,
+       5.5
+      ],
+      "look_at": [
+       3.0,
+       1.3,
+       -3.0
+      ],
+      "look_at_to": [
+       3.5,
+       1.3,
+       -3.2
+      ],
+      "fov": 55.0,
+      "ease": "inout"
+     },
+     {
+      "type": "close-up",
+      "start": 3.2,
+      "end": 6.0,
+      "from": [
+       0.2,
+       2.0,
+       -3.6
+      ],
+      "to": [
+       1.0,
+       1.9,
+       -3.9
+      ],
+      "follow": "maya",
+      "fov": 40.0,
+      "ease": "inout"
+     }
+    ]
+   },
+   "focus": "maya",
+   "transition": {
+    "type": "wipe",
+    "duration": 0.45
+   },
+   "ambience": "room",
+   "sfx": [
+    {
+     "type": "sizzle",
+     "at": 0.5,
+     "gain": 1
+    },
+    {
+     "type": "door",
+     "at": 4.0,
+     "gain": 1
+    }
+   ]
+  },
+  {
+   "id": "s3",
+   "purpose": "adventure",
+   "narration": "Today they follow the river up the mountain trail.",
+   "caption": "UP THE TRAIL",
+   "renderer": "cinematic3d",
+   "duration": 6.0,
+   "visual_description": "The friends hike a trail along a river through a misty pine forest.",
+   "style": "forest adventure",
+   "palette": [
+    "#9ec5a0",
+    "#2f6b3a"
+   ],
+   "sky": {
+    "top": "#6fa0d8",
+    "bottom": "#e3efe6",
+    "sun": {
+     "azimuth": 60.0,
+     "elevation": 40.0,
+     "color": "#fff5d6",
+     "intensity": 2.4,
+     "size": 90
+    },
+    "clouds": {
+     "count": 10,
+     "height": 80.0,
+     "color": "#ffffff",
+     "opacity": 0.7,
+     "area": 400.0,
+     "speed": 1
+    }
+   },
+   "fog": {
+    "color": "#d6e6dc",
+    "near": 25.0,
+    "far": 200.0
+   },
+   "terrain": {
+    "size": [
+     220.0,
+     220.0
+    ],
+    "resolution": 110,
+    "seed": 12,
+    "height": 6.0,
+    "frequency": 0.035,
+    "octaves": 5,
+    "ridged": true,
+    "base_color": "#4a7a3a",
+    "high_color": "#f2f4f8",
+    "rock_color": "#6d675e",
+    "snow_line": 20.0,
+    "water_level": 0.0,
+    "flatten": [
+     {
+      "center": [
+       0.0,
+       8.0
+      ],
+      "radius": 9.0,
+      "height": 1.2
+     }
+    ],
+    "river": {
+     "path": [
+      [
+       -60.0,
+       20.0
+      ],
+      [
+       -20.0,
+       14.0
+      ],
+      [
+       20.0,
+       20.0
+      ],
+      [
+       60.0,
+       12.0
+      ]
+     ],
+     "width": 4.0,
+     "depth": 1.8
+    }
+   },
+   "objects": [
+    {
+     "shape": "ref",
+     "ref": "pine",
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "repeat": {
+      "count": 320,
+      "layout": "scatter",
+      "area": [
+       190.0,
+       190.0
+      ],
+      "seed": 4,
+      "scale_jitter": [
+       0.7,
+       1.5
+      ],
+      "rot_jitter_y": true,
+      "on_terrain": true,
+      "avoid": {
+       "center": [
+        0.0,
+        4.0
+       ],
+       "radius": 6.0
+      }
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "rock",
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "repeat": {
+      "count": 40,
+      "layout": "scatter",
+      "area": [
+       150.0,
+       150.0
+      ],
+      "seed": 5,
+      "scale_jitter": [
+       0.6,
+       2.0
+      ],
+      "on_terrain": true
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      7.4,
+      0.25,
+      2.2
+     ],
+     "position": [
+      0.0,
+      0.55,
+      17.0
+     ],
+     "material": {
+      "color": "#6a4528",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    }
+   ],
+   "characters": [
+    {
+     "ref": "maya",
+     "position": [
+      -10.0,
+      0.0,
+      8.0
+     ],
+     "rotation_y": 90.0,
+     "action": "walk",
+     "emotion": "happy",
+     "path": [
+      [
+       8.0,
+       8.0
+      ],
+      [
+       14.0,
+       14.0
+      ]
+     ],
+     "speed": 2.0
+    },
+    {
+     "ref": "jonas",
+     "position": [
+      -12.5,
+      0.0,
+      9.0
+     ],
+     "rotation_y": 90.0,
+     "action": "walk",
+     "emotion": "neutral",
+     "path": [
+      [
+       6.0,
+       9.0
+      ],
+      [
+       14.0,
+       14.0
+      ]
+     ],
+     "speed": 2.0
+    },
+    {
+     "ref": "priya",
+     "position": [
+      -14.8,
+      0.0,
+      7.3
+     ],
+     "rotation_y": 90.0,
+     "action": "walk",
+     "emotion": "happy",
+     "path": [
+      [
+       5.0,
+       7.3
+      ],
+      [
+       14.0,
+       13.0
+      ]
+     ],
+     "speed": 2.0
+    },
+    {
+     "ref": "leo",
+     "position": [
+      -9.0,
+      0.0,
+      9.2
+     ],
+     "rotation_y": 90.0,
+     "action": "run",
+     "emotion": "happy",
+     "path": [
+      [
+       11.0,
+       9.0
+      ],
+      [
+       15.0,
+       14.0
+      ]
+     ],
+     "speed": 3.4
+    }
+   ],
+   "effects": [
+    {
+     "type": "leaves",
+     "position": [
+      0.0,
+      2.0,
+      0.0
+     ],
+     "area": [
+      40.0,
+      14.0,
+      40.0
+     ],
+     "count": 80,
+     "size": 1,
+     "speed": 1,
+     "color": "#c9a23a"
+    },
+    {
+     "type": "dust",
+     "position": [
+      0.0,
+      1.0,
+      6.0
+     ],
+     "area": [
+      20.0,
+      6.0,
+      20.0
+     ],
+     "count": 80,
+     "size": 0.7,
+     "speed": 1,
+     "color": "#ffffff"
+    }
+   ],
+   "camera": {
+    "fov": 50,
+    "shots": [
+     {
+      "type": "tracking",
+      "start": 0.0,
+      "end": 3.0,
+      "from": [
+       -4.0,
+       2.4,
+       14.0
+      ],
+      "to": [
+       0.0,
+       2.4,
+       14.0
+      ],
+      "follow": "maya",
+      "fov": 45.0,
+      "ease": "inout"
+     },
+     {
+      "type": "tracking",
+      "start": 3.0,
+      "end": 6.0,
+      "from": [
+       6.0,
+       3.0,
+       17.0
+      ],
+      "to": [
+       12.0,
+       3.0,
+       15.0
+      ],
+      "follow": "jonas",
+      "fov": 42.0,
+      "ease": "out"
+     }
+    ]
+   },
+   "focus": "maya",
+   "transition": {
+    "type": "fade",
+    "duration": 0.4
+   },
+   "ambience": "forest",
+   "sfx": [
+    {
+     "type": "footsteps",
+     "at": 0.2,
+     "gain": 0.8
+    }
+   ]
+  },
+  {
+   "id": "s4",
+   "purpose": "conflict",
+   "narration": "Then the sky turns black, and the storm comes fast.",
+   "caption": "THE STORM",
+   "renderer": "cinematic3d",
+   "duration": 5.5,
+   "visual_description": "A violent storm; friends in raincoats run for shelter, lightning flashes.",
+   "style": "dramatic storm",
+   "palette": [
+    "#1a2233",
+    "#556"
+   ],
+   "exposure": 0.9,
+   "sky": {
+    "top": "#1d2330",
+    "bottom": "#59606e",
+    "clouds": {
+     "count": 30,
+     "height": 50.0,
+     "color": "#3a3f4c",
+     "opacity": 0.95,
+     "area": 300.0,
+     "speed": 6.0
+    }
+   },
+   "fog": {
+    "color": "#4a5260",
+    "near": 8.0,
+    "far": 90.0
+   },
+   "terrain": {
+    "size": [
+     220.0,
+     220.0
+    ],
+    "resolution": 110,
+    "seed": 21,
+    "height": 5.0,
+    "frequency": 0.035,
+    "octaves": 5,
+    "ridged": true,
+    "base_color": "#4a7a3a",
+    "high_color": "#f2f4f8",
+    "rock_color": "#6d675e",
+    "snow_line": 20.0,
+    "water_level": -3.0,
+    "flatten": [
+     {
+      "center": [
+       0.0,
+       0.0
+      ],
+      "radius": 25.0,
+      "height": 1.0
+     }
+    ]
+   },
+   "objects": [
+    {
+     "shape": "ref",
+     "ref": "pine",
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "repeat": {
+      "count": 260,
+      "layout": "scatter",
+      "area": [
+       190.0,
+       190.0
+      ],
+      "seed": 4,
+      "scale_jitter": [
+       0.7,
+       1.5
+      ],
+      "rot_jitter_y": true,
+      "on_terrain": true,
+      "avoid": {
+       "center": [
+        0.0,
+        0.0
+       ],
+       "radius": 8.0
+      }
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "cabin",
+     "position": [
+      0.0,
+      1.0,
+      -24.0
+     ],
+     "on_terrain": false
+    }
+   ],
+   "characters": [
+    {
+     "ref": "maya",
+     "position": [
+      8.0,
+      0.0,
+      10.0
+     ],
+     "rotation_y": 200.0,
+     "variant": "storm",
+     "action": "run",
+     "emotion": "scared",
+     "path": [
+      [
+       1.0,
+       -6.0
+      ],
+      [
+       -1.0,
+       -20.0
+      ]
+     ],
+     "speed": 3.8
+    },
+    {
+     "ref": "jonas",
+     "position": [
+      11.0,
+      0.0,
+      12.0
+     ],
+     "rotation_y": 200.0,
+     "variant": "storm",
+     "action": "run",
+     "emotion": "scared",
+     "path": [
+      [
+       3.0,
+       -5.0
+      ],
+      [
+       1.0,
+       -19.0
+      ]
+     ],
+     "speed": 3.6
+    },
+    {
+     "ref": "priya",
+     "position": [
+      5.0,
+      0.0,
+      12.5
+     ],
+     "rotation_y": 200.0,
+     "variant": "storm",
+     "action": "run",
+     "emotion": "scared",
+     "path": [
+      [
+       -1.0,
+       -4.0
+      ],
+      [
+       -3.0,
+       -19.0
+      ]
+     ],
+     "speed": 3.9
+    },
+    {
+     "ref": "leo",
+     "position": [
+      2.0,
+      0.0,
+      11.0
+     ],
+     "rotation_y": 200.0,
+     "variant": "storm",
+     "action": "run",
+     "emotion": "surprised",
+     "path": [
+      [
+       -3.0,
+       -4.0
+      ],
+      [
+       -4.0,
+       -20.0
+      ]
+     ],
+     "speed": 4.2
+    }
+   ],
+   "lights": [
+    {
+     "type": "hemisphere",
+     "color": "#8896b0",
+     "intensity": 0.7,
+     "ground_color": "#2a2a30"
+    },
+    {
+     "type": "directional",
+     "color": "#a9b8dd",
+     "intensity": 1.0,
+     "position": [
+      -20.0,
+      40.0,
+      20.0
+     ],
+     "cast_shadow": true
+    }
+   ],
+   "effects": [
+    {
+     "type": "rain",
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "area": [
+      50.0,
+      28.0,
+      50.0
+     ],
+     "count": 3500,
+     "size": 1,
+     "speed": 1.1,
+     "color": "#bcd0ee",
+     "wind": [
+      -3.0,
+      1.0
+     ]
+    },
+    {
+     "type": "lightning",
+     "position": [
+      -15.0,
+      0.0,
+      -40.0
+     ],
+     "area": [
+      20,
+      12,
+      20
+     ],
+     "count": 300,
+     "size": 1,
+     "speed": 1,
+     "times": [
+      1.2,
+      3.6
+     ]
+    },
+    {
+     "type": "leaves",
+     "position": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "area": [
+      40.0,
+      8.0,
+      40.0
+     ],
+     "count": 120,
+     "size": 1,
+     "speed": 1,
+     "color": "#8a7a3a",
+     "wind": [
+      -8.0,
+      2.0
+     ]
+    }
+   ],
+   "camera": {
+    "fov": 50,
+    "shots": [
+     {
+      "type": "tracking",
+      "start": 0.0,
+      "end": 2.8,
+      "from": [
+       -9.0,
+       2.2,
+       4.0
+      ],
+      "to": [
+       -5.0,
+       2.0,
+       0.0
+      ],
+      "follow": "maya",
+      "fov": 50.0,
+      "ease": "inout",
+      "shake": 0.6
+     },
+     {
+      "type": "tracking",
+      "start": 2.8,
+      "end": 5.5,
+      "from": [
+       14.0,
+       3.0,
+       4.0
+      ],
+      "to": [
+       10.0,
+       3.0,
+       -8.0
+      ],
+      "follow": "jonas",
+      "fov": 55.0,
+      "ease": "inout",
+      "shake": 0.5
+     }
+    ]
+   },
+   "focus": "maya",
+   "transition": {
+    "type": "flash",
+    "duration": 0.35
+   },
+   "ambience": "rain",
+   "sfx": [
+    {
+     "type": "thunder",
+     "at": 1.2,
+     "gain": 1
+    },
+    {
+     "type": "thunder",
+     "at": 3.6,
+     "gain": 1
+    }
+   ]
+  },
+  {
+   "id": "s5",
+   "purpose": "emotional low",
+   "narration": "By the fire, nobody is afraid anymore.",
+   "caption": "TOGETHER",
+   "renderer": "cinematic3d",
+   "duration": 5.5,
+   "visual_description": "Four friends sit around a crackling campfire under a starry sky.",
+   "style": "night campfire",
+   "palette": [
+    "#0b1230",
+    "#ff8a30"
+   ],
+   "exposure": 1.2,
+   "sky": {
+    "top": "#050a1e",
+    "bottom": "#1c2a52",
+    "moon": true,
+    "stars": 1200
+   },
+   "fog": {
+    "color": "#101a35",
+    "near": 20.0,
+    "far": 150.0
+   },
+   "terrain": {
+    "size": [
+     220.0,
+     220.0
+    ],
+    "resolution": 110,
+    "seed": 7,
+    "height": 5.0,
+    "frequency": 0.035,
+    "octaves": 5,
+    "ridged": true,
+    "base_color": "#4a7a3a",
+    "high_color": "#f2f4f8",
+    "rock_color": "#6d675e",
+    "snow_line": 20.0,
+    "water_level": -4.0,
+    "flatten": [
+     {
+      "center": [
+       0.0,
+       0.0
+      ],
+      "radius": 12.0,
+      "height": 0.6
+     }
+    ]
+   },
+   "objects": [
+    {
+     "shape": "ref",
+     "ref": "campfire",
+     "position": [
+      0.0,
+      0.6,
+      0.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "pine",
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "repeat": {
+      "count": 240,
+      "layout": "scatter",
+      "area": [
+       190.0,
+       190.0
+      ],
+      "seed": 4,
+      "scale_jitter": [
+       0.7,
+       1.5
+      ],
+      "rot_jitter_y": true,
+      "on_terrain": true,
+      "avoid": {
+       "center": [
+        0.0,
+        0.0
+       ],
+       "radius": 9.0
+      }
+     }
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.2,
+      0.2,
+      2.2
+     ],
+     "position": [
+      3.3,
+      0.9,
+      1.2
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      90.0
+     ],
+     "material": {
+      "color": "#4a2f1a",
+      "roughness": 0.85,
+      "metalness": 0
+     },
+     "on_terrain": false
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.2,
+      0.2,
+      2.2
+     ],
+     "position": [
+      -3.3,
+      0.9,
+      -1.2
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      90.0
+     ],
+     "material": {
+      "color": "#4a2f1a",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    }
+   ],
+   "characters": [
+    {
+     "ref": "maya",
+     "position": [
+      2.2,
+      0.0,
+      1.2
+     ],
+     "rotation_y": 250.0,
+     "action": "sit",
+     "emotion": "happy"
+    },
+    {
+     "ref": "jonas",
+     "position": [
+      -2.2,
+      0.0,
+      1.0
+     ],
+     "rotation_y": 110.0,
+     "action": "sit",
+     "emotion": "happy"
+    },
+    {
+     "ref": "priya",
+     "position": [
+      -1.0,
+      0.0,
+      -2.4
+     ],
+     "rotation_y": 25.0,
+     "action": "sit",
+     "emotion": "neutral"
+    },
+    {
+     "ref": "leo",
+     "position": [
+      1.2,
+      0.0,
+      -2.2
+     ],
+     "rotation_y": 335.0,
+     "action": "talk",
+     "emotion": "happy"
+    }
+   ],
+   "lights": [
+    {
+     "type": "hemisphere",
+     "color": "#5870b8",
+     "intensity": 0.55,
+     "ground_color": "#1a1a22"
+    },
+    {
+     "type": "directional",
+     "color": "#9cb4ff",
+     "intensity": 0.8,
+     "position": [
+      -30.0,
+      40.0,
+      -20.0
+     ],
+     "cast_shadow": true
+    }
+   ],
+   "effects": [
+    {
+     "type": "fire",
+     "position": [
+      0.0,
+      0.8,
+      0.0
+     ],
+     "area": [
+      0.7,
+      1.6,
+      0.7
+     ],
+     "count": 150,
+     "size": 0.55,
+     "speed": 1
+    },
+    {
+     "type": "embers",
+     "position": [
+      0.0,
+      1.2,
+      0.0
+     ],
+     "area": [
+      1.0,
+      5.0,
+      1.0
+     ],
+     "count": 50,
+     "size": 1,
+     "speed": 1,
+     "color": "#ffb060"
+    },
+    {
+     "type": "fireflies",
+     "position": [
+      0.0,
+      0.5,
+      0.0
+     ],
+     "area": [
+      30.0,
+      5.0,
+      30.0
+     ],
+     "count": 50,
+     "size": 1,
+     "speed": 1
+    }
+   ],
+   "camera": {
+    "fov": 50,
+    "shots": [
+     {
+      "type": "orbit",
+      "start": 0.0,
+      "end": 5.5,
+      "from": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "look_at": [
+       0.0,
+       1.1,
+       0.0
+      ],
+      "orbit": {
+       "center": [
+        0.0,
+        0.8,
+        0.0
+       ],
+       "radius": 11.5,
+       "height": 3.4,
+       "start_deg": 20.0,
+       "end_deg": 100.0
+      },
+      "fov": 52.0,
+      "ease": "inout"
+     }
+    ]
+   },
+   "transition": {
+    "type": "dip",
+    "duration": 0.6
+   },
+   "ambience": "fire",
+   "sfx": [
+    {
+     "type": "crackle",
+     "at": 0,
+     "gain": 1
+    }
+   ]
+  },
+  {
+   "id": "s6",
+   "purpose": "payoff",
+   "narration": "And at sunrise, they see the valley they were looking for all along.",
+   "caption": "HOME",
+   "renderer": "cinematic3d",
+   "duration": 5.717,
+   "visual_description": "At sunrise the four friends stand on a ridge, arms raised, looking over a glowing valley.",
+   "style": "sunrise finale",
+   "palette": [
+    "#ffb066",
+    "#4f6fb0"
+   ],
+   "sky": {
+    "top": "#5b78c0",
+    "bottom": "#ffb27a",
+    "sun": {
+     "azimuth": 180.0,
+     "elevation": 9.0,
+     "color": "#ffa050",
+     "intensity": 3.0,
+     "size": 140.0
+    },
+    "clouds": {
+     "count": 18,
+     "height": 65.0,
+     "color": "#ffd2b0",
+     "opacity": 0.85,
+     "area": 450.0,
+     "speed": 1
+    }
+   },
+   "fog": {
+    "color": "#f4c9a0",
+    "near": 50.0,
+    "far": 300.0
+   },
+   "terrain": {
+    "size": [
+     220.0,
+     220.0
+    ],
+    "resolution": 110,
+    "seed": 3,
+    "height": 14.0,
+    "frequency": 0.035,
+    "octaves": 5,
+    "ridged": true,
+    "base_color": "#4a7a3a",
+    "high_color": "#f2f4f8",
+    "rock_color": "#6d675e",
+    "snow_line": 20.0,
+    "water_level": -1.2,
+    "flatten": [
+     {
+      "center": [
+       0.0,
+       0.0
+      ],
+      "radius": 7.0,
+      "height": 6.0
+     }
+    ],
+    "river": {
+     "path": [
+      [
+       -60.0,
+       -90.0
+      ],
+      [
+       -20.0,
+       -50.0
+      ],
+      [
+       10.0,
+       -70.0
+      ],
+      [
+       60.0,
+       -100.0
+      ]
+     ],
+     "width": 7.0,
+     "depth": 3.0
+    }
+   },
+   "objects": [
+    {
+     "shape": "ref",
+     "ref": "pine",
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "repeat": {
+      "count": 300,
+      "layout": "scatter",
+      "area": [
+       190.0,
+       190.0
+      ],
+      "seed": 4,
+      "scale_jitter": [
+       0.7,
+       1.5
+      ],
+      "rot_jitter_y": true,
+      "on_terrain": true,
+      "avoid": {
+       "center": [
+        0.0,
+        0.0
+       ],
+       "radius": 9.0
+      }
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "cabin",
+     "position": [
+      -34.0,
+      0.0,
+      -58.0
+     ],
+     "on_terrain": true
+    }
+   ],
+   "characters": [
+    {
+     "ref": "maya",
+     "position": [
+      -2.4,
+      0.0,
+      0.0
+     ],
+     "rotation_y": 180.0,
+     "action": "cheer",
+     "emotion": "happy"
+    },
+    {
+     "ref": "jonas",
+     "position": [
+      -0.8,
+      0.0,
+      0.4
+     ],
+     "rotation_y": 170.0,
+     "action": "point",
+     "emotion": "happy"
+    },
+    {
+     "ref": "priya",
+     "position": [
+      0.8,
+      0.0,
+      0.3
+     ],
+     "rotation_y": 190.0,
+     "action": "wave",
+     "emotion": "happy"
+    },
+    {
+     "ref": "leo",
+     "position": [
+      2.4,
+      0.0,
+      0.0
+     ],
+     "rotation_y": 180.0,
+     "action": "cheer",
+     "emotion": "happy"
+    }
+   ],
+   "effects": [
+    {
+     "type": "dust",
+     "position": [
+      0.0,
+      3.0,
+      -10.0
+     ],
+     "area": [
+      40.0,
+      10.0,
+      40.0
+     ],
+     "count": 120,
+     "size": 0.9,
+     "speed": 1,
+     "color": "#ffe0b0"
+    }
+   ],
+   "camera": {
+    "fov": 50,
+    "shots": [
+     {
+      "type": "dolly-out / crane",
+      "start": 0.0,
+      "end": 5.717,
+      "from": [
+       0.0,
+       12.0,
+       16.0
+      ],
+      "to": [
+       0.0,
+       20.0,
+       38.0
+      ],
+      "look_at": [
+       0.0,
+       7.4,
+       0.0
+      ],
+      "look_at_to": [
+       0.0,
+       8.0,
+       -20.0
+      ],
+      "fov": 42.0,
+      "fov_to": 54.0,
+      "ease": "inout"
+     }
+    ]
+   },
+   "focus": "maya",
+   "transition": {
+    "type": "fade",
+    "duration": 0.6
+   },
+   "ambience": "wind",
+   "sfx": [
+    {
+     "type": "whoosh",
+     "at": 0.1,
+     "gain": 1
+    }
+   ]
+  }
+ ],
+ "continuity": {
+  "fingerprints": {
+   "maya": "92b4df3235",
+   "jonas": "e6281226e7",
+   "priya": "5d7e095b7e",
+   "leo": "09ec18e323"
+  },
+  "usage": {
+   "maya": [
+    "s2",
+    "s3",
+    "s4",
+    "s5",
+    "s6"
+   ],
+   "jonas": [
+    "s2",
+    "s3",
+    "s4",
+    "s5",
+    "s6"
+   ],
+   "priya": [
+    "s2",
+    "s3",
+    "s4",
+    "s5",
+    "s6"
+   ],
+   "leo": [
+    "s2",
+    "s3",
+    "s4",
+    "s5",
+    "s6"
+   ]
+  },
+  "issues": []
+ },
+ "audio": {
+  "narration_lengths": {
+   "s1": 5.45,
+   "s2": 5.41,
+   "s3": 3.94,
+   "s4": 4.67,
+   "s5": 3.57,
+   "s6": 5.22
+  },
+  "soundtrack": "audio/soundtrack.wav"
+ },
+ "compare": null,
+ "facts": ""
+}
