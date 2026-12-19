@@ -1,4 +1,5 @@
-export type Vec3 = number[];
+
+export type Vec3 = [number, number, number];
 
 export interface MaterialSpec {
   roughness?: number;
@@ -108,7 +109,11 @@ export interface CameraSpec {
 export interface DataVizSpec {
   title?: string;
   unit?: string;
-  items?: Array<{label: string; value: number; color?: string}>;
+  items?: Array<{
+    label: string;
+    value: number;
+    color?: string;
+  }>;
 }
 
 export interface TimelineItem {
