@@ -26,8 +26,8 @@ on:
 
 env:
   PYTHONUNBUFFERED: "1"          # every log line appears immediately in the Actions console
-  OLLAMA_MODEL: gpt-oss:20b
-  OLLAMA_THINK: low               # low | medium | high
+  OLLAMA_MODEL: qwen3:4b
+  OLLAMA_THINK: "off"             # off = fastest. gpt-oss: low|medium|high. qwen3: off or on
   OLLAMA_STALL_SECS: "240"
   OLLAMA_NUM_PREDICT: "3500"
   QC_BUDGET_SECS: "1500"
