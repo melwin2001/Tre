@@ -37,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unzip st.zip into the repo root
+      - name: Unzip st.zip into the repo root (replacing old code)
         run: |
           set -x
           test -f st.zip || { echo "ERROR: st.zip not found in the repo root. Upload it next to .github/"; exit 1; }
@@ -45,8 +45,9 @@ jobs:
           unzip -q st.zip -d /tmp/st
           n=$(ls -A /tmp/st | wc -l)
           if [ "$n" -eq 1 ] && [ -d "/tmp/st/$(ls -A /tmp/st)" ]; then src="/tmp/st/$(ls -A /tmp/st)"; else src=/tmp/st; fi
+          rm -rf scene_engine renderers director generation quality audio src tests examples public
           cp -a "$src"/. .
-          ls -la
+          ls -la scene_engine
           test -f gen.py && test -f package.json && test -f package-lock.json || { echo "ERROR: project files missing after unzip"; exit 1; }
 
       - name: Free disk space
