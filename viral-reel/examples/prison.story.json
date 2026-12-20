@@ -1,0 +1,1984 @@
+{
+ "title": "The Largest Prison (illustrative)",
+ "genre": "documentary",
+ "style": "dramatic architectural visualization with data graphics",
+ "tone": "serious, cinematic, factual",
+ "logline": "A look inside the scale and design of an enormous prison complex.",
+ "music_mood": "tense",
+ "video": {
+  "fps": 30,
+  "width": 1080,
+  "height": 1920
+ },
+ "characters": [],
+ "prefabs": {
+  "tower": {
+   "shape": "group",
+   "children": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.25,
+      0.25,
+      7.0
+     ],
+     "position": [
+      -1.0,
+      3.5,
+      -1.0
+     ],
+     "material": {
+      "color": "#8b8a86",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.25,
+      0.25,
+      7.0
+     ],
+     "position": [
+      -1.0,
+      3.5,
+      1.0
+     ],
+     "material": {
+      "color": "#8b8a86",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.25,
+      0.25,
+      7.0
+     ],
+     "position": [
+      1.0,
+      3.5,
+      -1.0
+     ],
+     "material": {
+      "color": "#8b8a86",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.25,
+      0.25,
+      7.0
+     ],
+     "position": [
+      1.0,
+      3.5,
+      1.0
+     ],
+     "material": {
+      "color": "#8b8a86",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      3.2,
+      1.8,
+      3.2
+     ],
+     "position": [
+      0.0,
+      7.8,
+      0.0
+     ],
+     "material": {
+      "color": "#b9b7b0",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      2.4,
+      0.7,
+      0.1
+     ],
+     "position": [
+      0.0,
+      8.0,
+      1.65
+     ],
+     "material": {
+      "color": "#ffd37a",
+      "roughness": 0.85,
+      "metalness": 0,
+      "emissive_intensity": 1.6,
+      "emissive": "#ffb84d"
+     }
+    },
+    {
+     "shape": "cone",
+     "size": [
+      2.6,
+      1.4
+     ],
+     "position": [
+      0.0,
+      9.5,
+      0.0
+     ],
+     "material": {
+      "color": "#5a5a5a",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    }
+   ]
+  },
+  "block": {
+   "shape": "group",
+   "children": [
+    {
+     "shape": "box",
+     "size": [
+      30.0,
+      6.0,
+      10.0
+     ],
+     "position": [
+      0.0,
+      3.0,
+      0.0
+     ],
+     "material": {
+      "color": "#a9a79f",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      30.6,
+      0.5,
+      10.6
+     ],
+     "position": [
+      0.0,
+      6.2,
+      0.0
+     ],
+     "material": {
+      "color": "#8a8883",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.8,
+      1.0,
+      0.1
+     ],
+     "position": [
+      -14.4,
+      4.4,
+      5.05
+     ],
+     "material": {
+      "color": "#222a38",
+      "roughness": 0.85,
+      "metalness": 0,
+      "emissive_intensity": 0.5,
+      "emissive": "#ffcf66"
+     },
+     "repeat": {
+      "count": 19,
+      "layout": "line",
+      "spacing": [
+       1.52,
+       0.0,
+       0.0
+      ],
+      "seed": 1
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.8,
+      1.0,
+      0.1
+     ],
+     "position": [
+      -14.4,
+      1.9,
+      5.05
+     ],
+     "material": {
+      "color": "#222a38",
+      "roughness": 0.85,
+      "metalness": 0,
+      "emissive_intensity": 0.4,
+      "emissive": "#ffcf66"
+     },
+     "repeat": {
+      "count": 19,
+      "layout": "line",
+      "spacing": [
+       1.52,
+       0.0,
+       0.0
+      ],
+      "seed": 1
+     }
+    }
+   ]
+  },
+  "searchlight": {
+   "shape": "group",
+   "children": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.1,
+      0.1,
+      5.0
+     ],
+     "position": [
+      0.0,
+      2.5,
+      0.0
+     ],
+     "material": {
+      "color": "#555",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.35
+     ],
+     "position": [
+      0.0,
+      5.2,
+      0.0
+     ],
+     "material": {
+      "color": "#fff7d0",
+      "roughness": 0.85,
+      "metalness": 0,
+      "emissive_intensity": 2.0,
+      "emissive": "#fff0b0"
+     }
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.6,
+      4.0
+     ],
+     "position": [
+      0.0,
+      5.2,
+      2.2
+     ],
+     "rotation": [
+      90.0,
+      0.0,
+      0.0
+     ],
+     "material": {
+      "color": "#fff3c0",
+      "roughness": 0.85,
+      "metalness": 0,
+      "opacity": 0.25,
+      "emissive_intensity": 1.0,
+      "emissive": "#fff0b0"
+     }
+    }
+   ]
+  }
+ },
+ "scenes": [
+  {
+   "id": "s1",
+   "purpose": "dramatic reveal",
+   "narration": "From above, it looks like a city. It is a prison.",
+   "caption": "A CITY OF WALLS",
+   "renderer": "cinematic3d",
+   "duration": 6.0,
+   "visual_description": "Dusk aerial pull-in over a vast walled compound with four cell blocks, corner towers and searchlights.",
+   "style": "dramatic dusk aerial",
+   "palette": [
+    "#ff8f5e",
+    "#232a5c"
+   ],
+   "sky": {
+    "top": "#232a5c",
+    "bottom": "#ff8f5e",
+    "sun": {
+     "azimuth": 215.0,
+     "elevation": 3.0,
+     "color": "#ff7a3a",
+     "intensity": 2.2,
+     "size": 120.0
+    },
+    "stars": 200,
+    "clouds": {
+     "count": 12,
+     "height": 70.0,
+     "color": "#e8a98c",
+     "opacity": 0.75,
+     "area": 500.0,
+     "speed": 1
+    }
+   },
+   "fog": {
+    "color": "#c9906f",
+    "near": 120.0,
+    "far": 600.0
+   },
+   "terrain": {
+    "size": [
+     520.0,
+     520.0
+    ],
+    "resolution": 90,
+    "seed": 2,
+    "height": 3.0,
+    "frequency": 0.012,
+    "octaves": 3,
+    "base_color": "#b59a66",
+    "low_color": "#b59a66",
+    "flatten": [
+     {
+      "center": [
+       0.0,
+       0.0
+      ],
+      "radius": 95.0,
+      "height": 0.0
+     }
+    ]
+   },
+   "objects": [
+    {
+     "shape": "box",
+     "size": [
+      150.0,
+      0.4,
+      110.0
+     ],
+     "position": [
+      0.0,
+      0.2,
+      0.0
+     ],
+     "material": {
+      "color": "#7a7a76",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      150.0,
+      7.0,
+      1.4
+     ],
+     "position": [
+      0.0,
+      3.5,
+      55.0
+     ],
+     "material": {
+      "color": "#8e8c86",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      150.0,
+      7.0,
+      1.4
+     ],
+     "position": [
+      0.0,
+      3.5,
+      -55.0
+     ],
+     "material": {
+      "color": "#8e8c86",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      1.4,
+      7.0,
+      110.0
+     ],
+     "position": [
+      75.0,
+      3.5,
+      0.0
+     ],
+     "material": {
+      "color": "#8e8c86",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      1.4,
+      7.0,
+      110.0
+     ],
+     "position": [
+      -75.0,
+      3.5,
+      0.0
+     ],
+     "material": {
+      "color": "#8e8c86",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "block",
+     "position": [
+      -38.0,
+      0.4,
+      -22.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "block",
+     "position": [
+      38.0,
+      0.4,
+      -22.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "block",
+     "position": [
+      -38.0,
+      0.4,
+      24.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "block",
+     "position": [
+      38.0,
+      0.4,
+      24.0
+     ]
+    },
+    {
+     "shape": "box",
+     "size": [
+      22.0,
+      9.0,
+      14.0
+     ],
+     "position": [
+      0.0,
+      4.9,
+      0.0
+     ],
+     "material": {
+      "color": "#c3c0b8",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      4.0,
+      4.0,
+      9.5
+     ],
+     "position": [
+      0.0,
+      4.9,
+      0.0
+     ],
+     "material": {
+      "color": "#d0cdc4",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "tower",
+     "position": [
+      -75.0,
+      0.4,
+      -55.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "tower",
+     "position": [
+      -75.0,
+      0.4,
+      55.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "tower",
+     "position": [
+      75.0,
+      0.4,
+      -55.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "tower",
+     "position": [
+      75.0,
+      0.4,
+      55.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "searchlight",
+     "position": [
+      -40.0,
+      0.4,
+      54.0
+     ],
+     "anim": {
+      "rotation.y": "t*60+i*0"
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "searchlight",
+     "position": [
+      -20.0,
+      0.4,
+      54.0
+     ],
+     "anim": {
+      "rotation.y": "t*60+i*0"
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "searchlight",
+     "position": [
+      0.0,
+      0.4,
+      54.0
+     ],
+     "anim": {
+      "rotation.y": "t*60+i*0"
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "searchlight",
+     "position": [
+      20.0,
+      0.4,
+      54.0
+     ],
+     "anim": {
+      "rotation.y": "t*60+i*0"
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "searchlight",
+     "position": [
+      40.0,
+      0.4,
+      54.0
+     ],
+     "anim": {
+      "rotation.y": "t*60+i*0"
+     }
+    }
+   ],
+   "lights": [
+    {
+     "type": "hemisphere",
+     "color": "#b59ab0",
+     "intensity": 1.6,
+     "ground_color": "#7a6a55"
+    },
+    {
+     "type": "directional",
+     "color": "#ff9a5a",
+     "intensity": 3.0,
+     "position": [
+      -80.0,
+      25.0,
+      -70.0
+     ],
+     "target": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "cast_shadow": true
+    }
+   ],
+   "effects": [
+    {
+     "type": "dust",
+     "position": [
+      0.0,
+      2.0,
+      0.0
+     ],
+     "area": [
+      200.0,
+      20.0,
+      160.0
+     ],
+     "count": 200,
+     "size": 1.4,
+     "speed": 1,
+     "color": "#f0c8a0",
+     "wind": [
+      2.0,
+      0.0
+     ]
+    }
+   ],
+   "camera": {
+    "fov": 50,
+    "shots": [
+     {
+      "type": "aerial / crane-down",
+      "start": 0.0,
+      "end": 6.0,
+      "from": [
+       170.0,
+       110.0,
+       200.0
+      ],
+      "to": [
+       70.0,
+       55.0,
+       105.0
+      ],
+      "look_at": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "look_at_to": [
+       0.0,
+       4.0,
+       0.0
+      ],
+      "fov": 45.0,
+      "fov_to": 50.0,
+      "ease": "inout",
+      "shake": 0.1
+     }
+    ]
+   },
+   "transition": {
+    "type": "fade",
+    "duration": 0.5
+   },
+   "ambience": "wind",
+   "sfx": [
+    {
+     "type": "whoosh",
+     "at": 0.1,
+     "gain": 1
+    }
+   ]
+  },
+  {
+   "id": "s2",
+   "purpose": "architecture walkthrough",
+   "narration": "Inside, one corridor after another, built for control.",
+   "caption": "ENDLESS CORRIDORS",
+   "renderer": "cinematic3d",
+   "duration": 5.508,
+   "visual_description": "Dolly shot down an endless fluorescent-lit corridor lined with cell doors.",
+   "style": "cold interior walkthrough",
+   "palette": [
+    "#9fb0c8",
+    "#1a1d24"
+   ],
+   "background": "#14161c",
+   "exposure": 1.1,
+   "fog": {
+    "color": "#14161c",
+    "near": 6.0,
+    "far": 60.0
+   },
+   "objects": [
+    {
+     "shape": "box",
+     "size": [
+      7.0,
+      0.3,
+      70.0
+     ],
+     "position": [
+      0.0,
+      -0.15,
+      -25.0
+     ],
+     "material": {
+      "color": "#6e6e6a",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      7.0,
+      0.3,
+      70.0
+     ],
+     "position": [
+      0.0,
+      3.6,
+      -25.0
+     ],
+     "material": {
+      "color": "#8d8b86",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.4,
+      3.6,
+      70.0
+     ],
+     "position": [
+      -3.3,
+      1.8,
+      -25.0
+     ],
+     "material": {
+      "color": "#9d9b95",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.4,
+      3.6,
+      70.0
+     ],
+     "position": [
+      3.3,
+      1.8,
+      -25.0
+     ],
+     "material": {
+      "color": "#9d9b95",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.2,
+      2.5,
+      1.3
+     ],
+     "position": [
+      -3.05,
+      1.3,
+      -2.0
+     ],
+     "material": {
+      "color": "#3a4a5a",
+      "roughness": 0.85,
+      "metalness": 0.5
+     },
+     "repeat": {
+      "count": 18,
+      "layout": "line",
+      "spacing": [
+       0.0,
+       0.0,
+       -3.5
+      ],
+      "seed": 1
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.2,
+      2.5,
+      1.3
+     ],
+     "position": [
+      3.05,
+      1.3,
+      -4.0
+     ],
+     "material": {
+      "color": "#3a4a5a",
+      "roughness": 0.85,
+      "metalness": 0.5
+     },
+     "repeat": {
+      "count": 18,
+      "layout": "line",
+      "spacing": [
+       0.0,
+       0.0,
+       -3.5
+      ],
+      "seed": 1
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      1.4,
+      0.1,
+      0.5
+     ],
+     "position": [
+      0.0,
+      3.4,
+      0.0
+     ],
+     "material": {
+      "color": "#ffffff",
+      "roughness": 0.85,
+      "metalness": 0,
+      "emissive_intensity": 2.4,
+      "emissive": "#e8f0ff"
+     },
+     "repeat": {
+      "count": 22,
+      "layout": "line",
+      "spacing": [
+       0.0,
+       0.0,
+       -3.0
+      ],
+      "seed": 1
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.5,
+      0.06,
+      65.0
+     ],
+     "position": [
+      0.0,
+      0.02,
+      -25.0
+     ],
+     "material": {
+      "color": "#c9a227",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      7.0,
+      3.6,
+      0.3
+     ],
+     "position": [
+      0.0,
+      1.8,
+      -60.0
+     ],
+     "material": {
+      "color": "#555a62",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    }
+   ],
+   "lights": [
+    {
+     "type": "hemisphere",
+     "color": "#bcd0ff",
+     "intensity": 1.0,
+     "ground_color": "#555"
+    },
+    {
+     "type": "point",
+     "color": "#dfe9ff",
+     "intensity": 2.5,
+     "position": [
+      0.0,
+      3.2,
+      -4.0
+     ],
+     "distance": 22.0
+    },
+    {
+     "type": "point",
+     "color": "#dfe9ff",
+     "intensity": 2.5,
+     "position": [
+      0.0,
+      3.2,
+      -16.0
+     ],
+     "distance": 22.0
+    },
+    {
+     "type": "point",
+     "color": "#dfe9ff",
+     "intensity": 2.5,
+     "position": [
+      0.0,
+      3.2,
+      -28.0
+     ],
+     "distance": 22.0
+    },
+    {
+     "type": "point",
+     "color": "#dfe9ff",
+     "intensity": 2.5,
+     "position": [
+      0.0,
+      3.2,
+      -40.0
+     ],
+     "distance": 22.0
+    }
+   ],
+   "camera": {
+    "fov": 50,
+    "shots": [
+     {
+      "type": "dolly-in / tracking",
+      "start": 0.0,
+      "end": 5.508,
+      "from": [
+       0.0,
+       1.7,
+       6.0
+      ],
+      "to": [
+       0.0,
+       1.7,
+       -36.0
+      ],
+      "look_at": [
+       0.0,
+       1.6,
+       -50.0
+      ],
+      "look_at_to": [
+       0.0,
+       1.6,
+       -62.0
+      ],
+      "fov": 62.0,
+      "ease": "inout"
+     }
+    ]
+   },
+   "transition": {
+    "type": "wipe",
+    "duration": 0.4
+   },
+   "ambience": "room",
+   "sfx": [
+    {
+     "type": "footsteps",
+     "at": 0.3,
+     "gain": 1
+    },
+    {
+     "type": "door",
+     "at": 3.505,
+     "gain": 1
+    }
+   ]
+  },
+  {
+   "id": "s3",
+   "purpose": "population",
+   "narration": "It is designed to hold twenty thousand people.",
+   "caption": "20,000 PEOPLE",
+   "renderer": "infographic",
+   "duration": 5.0,
+   "visual_description": "Large animated counter over the darkened compound.",
+   "style": "counter over night aerial",
+   "palette": [
+    "#0c1022",
+    "#232a5c"
+   ],
+   "sky": {
+    "top": "#070a1c",
+    "bottom": "#1b2550",
+    "moon": true,
+    "stars": 800
+   },
+   "fog": {
+    "color": "#111a38",
+    "near": 150.0,
+    "far": 600.0
+   },
+   "terrain": {
+    "size": [
+     520.0,
+     520.0
+    ],
+    "resolution": 90,
+    "seed": 2,
+    "height": 3.0,
+    "frequency": 0.012,
+    "octaves": 3,
+    "base_color": "#b59a66",
+    "low_color": "#b59a66",
+    "flatten": [
+     {
+      "center": [
+       0.0,
+       0.0
+      ],
+      "radius": 95.0,
+      "height": 0.0
+     }
+    ]
+   },
+   "objects": [
+    {
+     "shape": "box",
+     "size": [
+      150.0,
+      0.4,
+      110.0
+     ],
+     "position": [
+      0.0,
+      0.2,
+      0.0
+     ],
+     "material": {
+      "color": "#7a7a76",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      150.0,
+      7.0,
+      1.4
+     ],
+     "position": [
+      0.0,
+      3.5,
+      55.0
+     ],
+     "material": {
+      "color": "#8e8c86",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      150.0,
+      7.0,
+      1.4
+     ],
+     "position": [
+      0.0,
+      3.5,
+      -55.0
+     ],
+     "material": {
+      "color": "#8e8c86",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      1.4,
+      7.0,
+      110.0
+     ],
+     "position": [
+      75.0,
+      3.5,
+      0.0
+     ],
+     "material": {
+      "color": "#8e8c86",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      1.4,
+      7.0,
+      110.0
+     ],
+     "position": [
+      -75.0,
+      3.5,
+      0.0
+     ],
+     "material": {
+      "color": "#8e8c86",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "block",
+     "position": [
+      -38.0,
+      0.4,
+      -22.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "block",
+     "position": [
+      38.0,
+      0.4,
+      -22.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "block",
+     "position": [
+      -38.0,
+      0.4,
+      24.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "block",
+     "position": [
+      38.0,
+      0.4,
+      24.0
+     ]
+    },
+    {
+     "shape": "box",
+     "size": [
+      22.0,
+      9.0,
+      14.0
+     ],
+     "position": [
+      0.0,
+      4.9,
+      0.0
+     ],
+     "material": {
+      "color": "#c3c0b8",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      4.0,
+      4.0,
+      9.5
+     ],
+     "position": [
+      0.0,
+      4.9,
+      0.0
+     ],
+     "material": {
+      "color": "#d0cdc4",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "tower",
+     "position": [
+      -75.0,
+      0.4,
+      -55.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "tower",
+     "position": [
+      -75.0,
+      0.4,
+      55.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "tower",
+     "position": [
+      75.0,
+      0.4,
+      -55.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "tower",
+     "position": [
+      75.0,
+      0.4,
+      55.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "searchlight",
+     "position": [
+      -40.0,
+      0.4,
+      54.0
+     ],
+     "anim": {
+      "rotation.y": "t*60+i*0"
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "searchlight",
+     "position": [
+      -20.0,
+      0.4,
+      54.0
+     ],
+     "anim": {
+      "rotation.y": "t*60+i*0"
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "searchlight",
+     "position": [
+      0.0,
+      0.4,
+      54.0
+     ],
+     "anim": {
+      "rotation.y": "t*60+i*0"
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "searchlight",
+     "position": [
+      20.0,
+      0.4,
+      54.0
+     ],
+     "anim": {
+      "rotation.y": "t*60+i*0"
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "searchlight",
+     "position": [
+      40.0,
+      0.4,
+      54.0
+     ],
+     "anim": {
+      "rotation.y": "t*60+i*0"
+     }
+    }
+   ],
+   "lights": [
+    {
+     "type": "hemisphere",
+     "color": "#4a5c9a",
+     "intensity": 1.0,
+     "ground_color": "#222"
+    },
+    {
+     "type": "directional",
+     "color": "#9cb4ff",
+     "intensity": 0.8,
+     "position": [
+      -60.0,
+      80.0,
+      40.0
+     ],
+     "cast_shadow": false
+    }
+   ],
+   "camera": {
+    "fov": 50,
+    "shots": [
+     {
+      "type": "aerial / orbit-like",
+      "start": 0.0,
+      "end": 5.0,
+      "from": [
+       120.0,
+       70.0,
+       140.0
+      ],
+      "to": [
+       60.0,
+       50.0,
+       90.0
+      ],
+      "look_at": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "look_at_to": [
+       0.0,
+       4.0,
+       0.0
+      ],
+      "fov": 50.0,
+      "ease": "inout"
+     }
+    ]
+   },
+   "transition": {
+    "type": "flash",
+    "duration": 0.3
+   },
+   "ambience": "wind",
+   "sfx": [
+    {
+     "type": "hit",
+     "at": 0.1,
+     "gain": 1
+    }
+   ],
+   "overlay": {
+    "title": "DESIGNED CAPACITY",
+    "kind": "counter",
+    "items": [
+     {
+      "label": "inmates (test data)",
+      "value": 20000.0,
+      "note": "Test data only"
+     }
+    ],
+    "format": "int"
+   }
+  },
+  {
+   "id": "s4",
+   "purpose": "statistics",
+   "narration": "Spread across four blocks, with six hundred staff watching over them.",
+   "caption": "FOUR BLOCKS",
+   "renderer": "infographic",
+   "duration": 6.278,
+   "visual_description": "Animated 3D bar chart comparing the four blocks.",
+   "style": "3D bars",
+   "palette": [
+    "#101828",
+    "#1f2f55"
+   ],
+   "camera": {
+    "fov": 50,
+    "shots": [
+     {
+      "type": "",
+      "start": 0.0,
+      "end": 6.278,
+      "from": [
+       0.0,
+       1.0,
+       5.0
+      ],
+      "look_at": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "ease": "inout"
+     }
+    ]
+   },
+   "transition": {
+    "type": "wipe",
+    "duration": 0.4
+   },
+   "ambience": "none",
+   "sfx": [
+    {
+     "type": "hit",
+     "at": 0.913,
+     "gain": 1
+    }
+   ],
+   "overlay": {
+    "title": "INMATES PER BLOCK",
+    "subtitle": "plus 600 staff (test data)",
+    "kind": "bars3d",
+    "items": [
+     {
+      "label": "Block A",
+      "value": 7000.0
+     },
+     {
+      "label": "Block B",
+      "value": 6000.0
+     },
+     {
+      "label": "Block C",
+      "value": 4000.0
+     },
+     {
+      "label": "Block D",
+      "value": 3000.0
+     }
+    ],
+    "format": "int"
+   }
+  },
+  {
+   "id": "s5",
+   "purpose": "location",
+   "narration": "On the map, it is just one point.",
+   "caption": "ONE POINT ON EARTH",
+   "renderer": "map",
+   "duration": 5.0,
+   "visual_description": "A rotating globe zooms toward an illustrative location marker.",
+   "style": "globe zoom",
+   "palette": [
+    "#06142e",
+    "#14325c",
+    "#37557a"
+   ],
+   "camera": {
+    "fov": 50,
+    "shots": [
+     {
+      "type": "",
+      "start": 0.0,
+      "end": 5.0,
+      "from": [
+       0.0,
+       1.0,
+       5.0
+      ],
+      "look_at": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "ease": "inout"
+     }
+    ]
+   },
+   "transition": {
+    "type": "dip",
+    "duration": 0.4
+   },
+   "ambience": "none",
+   "sfx": [
+    {
+     "type": "whoosh",
+     "at": 0.1,
+     "gain": 1
+    }
+   ],
+   "overlay": {
+    "title": "ILLUSTRATIVE LOCATION",
+    "focus": {
+     "lat": 28.0,
+     "lon": 12.0,
+     "zoom": 2.6
+    },
+    "from_focus": {
+     "lat": 10.0,
+     "lon": -40.0,
+     "zoom": 0.9
+    },
+    "projection": "globe",
+    "highlight": [],
+    "markers": [
+     {
+      "lat": 28.0,
+      "lon": 12.0,
+      "label": "Illustrative site"
+     }
+    ]
+   }
+  },
+  {
+   "id": "s6",
+   "purpose": "dramatic ending",
+   "narration": "Behind every wall, a system, and every system has a story.",
+   "caption": "THE SYSTEM",
+   "renderer": "timeline",
+   "duration": 5.741,
+   "visual_description": "A day inside the system as a timeline over a slow night aerial.",
+   "style": "timeline over night aerial",
+   "palette": [
+    "#0c1022",
+    "#232a5c"
+   ],
+   "exposure": 1.6,
+   "sky": {
+    "top": "#16204a",
+    "bottom": "#3a4f96",
+    "moon": true,
+    "stars": 800
+   },
+   "fog": {
+    "color": "#2a3a72",
+    "near": 150.0,
+    "far": 600.0
+   },
+   "terrain": {
+    "size": [
+     520.0,
+     520.0
+    ],
+    "resolution": 90,
+    "seed": 2,
+    "height": 3.0,
+    "frequency": 0.012,
+    "octaves": 3,
+    "base_color": "#b59a66",
+    "low_color": "#b59a66",
+    "flatten": [
+     {
+      "center": [
+       0.0,
+       0.0
+      ],
+      "radius": 95.0,
+      "height": 0.0
+     }
+    ]
+   },
+   "objects": [
+    {
+     "shape": "box",
+     "size": [
+      150.0,
+      0.4,
+      110.0
+     ],
+     "position": [
+      0.0,
+      0.2,
+      0.0
+     ],
+     "material": {
+      "color": "#7a7a76",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      150.0,
+      7.0,
+      1.4
+     ],
+     "position": [
+      0.0,
+      3.5,
+      55.0
+     ],
+     "material": {
+      "color": "#8e8c86",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      150.0,
+      7.0,
+      1.4
+     ],
+     "position": [
+      0.0,
+      3.5,
+      -55.0
+     ],
+     "material": {
+      "color": "#8e8c86",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      1.4,
+      7.0,
+      110.0
+     ],
+     "position": [
+      75.0,
+      3.5,
+      0.0
+     ],
+     "material": {
+      "color": "#8e8c86",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "box",
+     "size": [
+      1.4,
+      7.0,
+      110.0
+     ],
+     "position": [
+      -75.0,
+      3.5,
+      0.0
+     ],
+     "material": {
+      "color": "#8e8c86",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "block",
+     "position": [
+      -38.0,
+      0.4,
+      -22.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "block",
+     "position": [
+      38.0,
+      0.4,
+      -22.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "block",
+     "position": [
+      -38.0,
+      0.4,
+      24.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "block",
+     "position": [
+      38.0,
+      0.4,
+      24.0
+     ]
+    },
+    {
+     "shape": "box",
+     "size": [
+      22.0,
+      9.0,
+      14.0
+     ],
+     "position": [
+      0.0,
+      4.9,
+      0.0
+     ],
+     "material": {
+      "color": "#c3c0b8",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      4.0,
+      4.0,
+      9.5
+     ],
+     "position": [
+      0.0,
+      4.9,
+      0.0
+     ],
+     "material": {
+      "color": "#d0cdc4",
+      "roughness": 0.85,
+      "metalness": 0
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "tower",
+     "position": [
+      -75.0,
+      0.4,
+      -55.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "tower",
+     "position": [
+      -75.0,
+      0.4,
+      55.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "tower",
+     "position": [
+      75.0,
+      0.4,
+      -55.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "tower",
+     "position": [
+      75.0,
+      0.4,
+      55.0
+     ]
+    },
+    {
+     "shape": "ref",
+     "ref": "searchlight",
+     "position": [
+      -40.0,
+      0.4,
+      54.0
+     ],
+     "anim": {
+      "rotation.y": "t*60+i*0"
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "searchlight",
+     "position": [
+      -20.0,
+      0.4,
+      54.0
+     ],
+     "anim": {
+      "rotation.y": "t*60+i*0"
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "searchlight",
+     "position": [
+      0.0,
+      0.4,
+      54.0
+     ],
+     "anim": {
+      "rotation.y": "t*60+i*0"
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "searchlight",
+     "position": [
+      20.0,
+      0.4,
+      54.0
+     ],
+     "anim": {
+      "rotation.y": "t*60+i*0"
+     }
+    },
+    {
+     "shape": "ref",
+     "ref": "searchlight",
+     "position": [
+      40.0,
+      0.4,
+      54.0
+     ],
+     "anim": {
+      "rotation.y": "t*60+i*0"
+     }
+    }
+   ],
+   "lights": [
+    {
+     "type": "hemisphere",
+     "color": "#9db2f0",
+     "intensity": 2.4,
+     "ground_color": "#5a5a66"
+    },
+    {
+     "type": "directional",
+     "color": "#cfdcff",
+     "intensity": 2.2,
+     "position": [
+      -60.0,
+      80.0,
+      40.0
+     ],
+     "cast_shadow": false
+    }
+   ],
+   "camera": {
+    "fov": 50,
+    "shots": [
+     {
+      "type": "aerial / slow crane",
+      "start": 0.0,
+      "end": 5.741,
+      "from": [
+       -130.0,
+       60.0,
+       120.0
+      ],
+      "to": [
+       -80.0,
+       70.0,
+       150.0
+      ],
+      "look_at": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "look_at_to": [
+       0.0,
+       6.0,
+       0.0
+      ],
+      "fov": 50.0,
+      "ease": "inout"
+     }
+    ]
+   },
+   "transition": {
+    "type": "fade",
+    "duration": 0.6
+   },
+   "ambience": "wind",
+   "sfx": [
+    {
+     "type": "hit",
+     "at": 4.8,
+     "gain": 1
+    }
+   ],
+   "overlay": {
+    "title": "A DAY IN THE SYSTEM",
+    "events": [
+     {
+      "when": "06:00",
+      "title": "Count",
+      "detail": "Every block checked"
+     },
+     {
+      "when": "12:00",
+      "title": "Meals",
+      "detail": "Served in shifts"
+     },
+     {
+      "when": "18:00",
+      "title": "Lock-in",
+      "detail": "Doors closed for the night"
+     }
+    ]
+   }
+  }
+ ],
+ "continuity": {
+  "fingerprints": {},
+  "usage": {},
+  "issues": []
+ },
+ "audio": {
+  "narration_lengths": {
+   "s1": 4.77,
+   "s2": 5.01,
+   "s3": 3.74,
+   "s4": 5.78,
+   "s5": 3.15,
+   "s6": 5.24
+  },
+  "soundtrack": "audio/soundtrack.wav"
+ },
+ "compare": null,
+ "facts": "Test data only (illustrative, not real): capacity 20,000 inmates; block A holds 7,000; block B holds 6,000; block C holds 4,000; block D holds 3,000; 600 staff members."
+}
