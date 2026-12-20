@@ -1,86 +1,705 @@
-name: render-from-story
-# Feed a finished story.json -> video. No AI model, no Ollama: fast and free.
-# Story source (first match wins): 1) the "story_json" input (paste the JSON)  2) my.story.json in the repo root
-# 3) demo: examples/four_friends.story.json
+name: Story JSON to Video
+
 on:
   workflow_dispatch:
     inputs:
       story_json:
-        description: "Paste the full story.json here (empty = use my.story.json from the repo, else the demo story)"
+        description: "Paste your story JSON here (leave empty to use story.json from the repo)"
         required: false
-      render_scale:
-        description: "Final render scale (1 = 1080x1920; 0.5 = 540x960, ~4x faster)"
-        default: "1"
+        default: ""
+      fps:
+        description: "Frames per second"
+        default: "30"
+      no_tts:
+        description: "Silent video (skip voices)"
+        type: boolean
+        default: false
+  push:
+    paths:
+      - "story.json"
 
-env:
-  PYTHONUNBUFFERED: "1"
+permissions:
+  contents: write   # needed only for the release step
 
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 30
+    env:
+      STORY_FILE: story.json
+      FPS: ${{ inputs.fps || '30' }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Remove old code and extract the zip
-        run: |
-          ZIP=$(ls st-new.zip st-fixed.zip 2>/dev/null | head -1)
-          [ -n "$ZIP" ] || { echo "st-new.zip not found in repo root"; exit 1; }
-          echo "extracting $ZIP"
-          rm -rf generation quality director audio scene_engine renderers src tests examples public node_modules out
-          rm -f gen.py from_story.py story.json package.json package-lock.json tsconfig.json remotion.config.ts README.md
-          unzip -o -q "$ZIP"
-          ls -la
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.11"
+          cache: pip
 
-      - name: Install dependencies
-        run: |
-          npm ci || npm install
-          pip install numpy pillow
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq espeak-ng ffmpeg
-          sudo apt-get install -y -qq libnss3 libdbus-1-3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libgbm1 libasound2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libpango-1.0-0 libcairo2 || true
-          npx tsc --noEmit
-
-      - name: Pick the story
+      - name: Use pasted story JSON (if provided)
         env:
           STORY_JSON: ${{ inputs.story_json }}
         run: |
-          if [ -n "$STORY_JSON" ]; then printf '%s' "$STORY_JSON" > my.story.json; echo "using pasted story_json"
-          elif [ -f my.story.json ]; then echo "using my.story.json from the repo"
-          else cp examples/four_friends.story.json my.story.json; echo "no story given: using the demo story"; fi
-          python3 -c "import json;s=json.load(open('my.story.json'));print('title:',s.get('title'),'| scenes:',len(s.get('scenes',[])))"
+          if [ -n "$STORY_JSON" ]; then
+            printf '%s' "$STORY_JSON" > story.json
+            echo "Using pasted JSON"
+          else
+            echo "Using story.json from the repo"
+          fi
 
-      - name: Validate, narrate, mix audio (writes story.json)
+      - name: Create render script (story2video.py)
         run: |
-          set -o pipefail
-          mkdir -p out/logs
-          python3 from_story.py my.story.json 2>&1 | tee out/logs/from_story.log
+          cat > story2video.py <<'PYEOF'
+          #!/usr/bin/env python3
+          """
+          story2video.py - turn a story.json into a vertical (1080x1920) animated MP4.
 
-      - name: Render video with Remotion
+              pip install pillow edge-tts          # + ffmpeg installed
+              python story2video.py story.json -o story.mp4
+
+          Options:
+              --no-tts        silent video (timing estimated from word count)
+              --fps 30        frames per second
+              --stills DIR    only save one preview PNG per scene (fast check, no video)
+
+          Everything is drawn with Pillow (CPU only, free). Voices use edge-tts (free).
+          The video length is stretched toward story["duration"] (e.g. "60 seconds").
+          """
+          import argparse, asyncio, itertools, json, math, os, random, re, shutil
+          import subprocess, sys, tempfile, wave
+          from functools import lru_cache
+          from PIL import Image, ImageDraw, ImageFont
+
+          W, H, SR = 1080, 1920, 44100
+          EV_COL, ICE_COL = (240, 242, 248), (232, 110, 35)
+          BLUE, ORANGE, PURPLE = (70, 170, 255), (255, 150, 60), (175, 135, 255)
+
+          VOICES = {  # kind -> (edge-tts voice, rate, pitch)
+              "ev": ("en-US-AndrewNeural", "+0%", "+0Hz"),
+              "ice": ("en-US-GuyNeural", "-8%", "-10Hz"),
+              "narrator": ("en-US-AriaNeural", "-3%", "+0Hz"),
+          }
+          FONT_PATHS = [
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+              "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+              "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+              "C:/Windows/Fonts/arialbd.ttf",
+          ]
+
+
+          # ----------------------------------------------------------------- helpers
+          @lru_cache(None)
+          def font(size):
+              for p in FONT_PATHS:
+                  if os.path.exists(p):
+                      return ImageFont.truetype(p, size)
+              return ImageFont.load_default()
+
+
+          @lru_cache(None)
+          def _gradient(top, bottom):
+              img = Image.new("RGB", (W, H))
+              d = ImageDraw.Draw(img)
+              for y in range(H):
+                  k = y / (H - 1)
+                  d.line([(0, y), (W, y)], fill=tuple(int(top[i] + (bottom[i] - top[i]) * k) for i in range(3)))
+              return img
+
+
+          def gradient(top, bottom):
+              return _gradient(top, bottom).copy()
+
+
+          def wrap(text, f, maxw):
+              lines, cur = [], ""
+              for w in text.split():
+                  t = (cur + " " + w).strip()
+                  if f.getlength(t) <= maxw:
+                      cur = t
+                  else:
+                      lines.append(cur)
+                      cur = w
+              if cur:
+                  lines.append(cur)
+              return lines
+
+
+          def ctext(d, xy, text, f, fill, anchor="mm"):
+              x, y = xy
+              d.text((x + 3, y + 3), text, font=f, fill=(0, 0, 0), anchor=anchor)
+              d.text((x, y), text, font=f, fill=fill, anchor=anchor)
+
+
+          def gear(d, cx, cy, r, ang, col, hole=(40, 48, 65)):
+              for k in range(8):
+                  a = ang + k * math.pi / 4
+                  c, s = math.cos(a), math.sin(a)
+                  px, py = -s, c
+                  pts = [(cx + c * (r - 4) + px * 10, cy + s * (r - 4) + py * 10),
+                         (cx + c * (r + 14) + px * 8, cy + s * (r + 14) + py * 8),
+                         (cx + c * (r + 14) - px * 8, cy + s * (r + 14) - py * 8),
+                         (cx + c * (r - 4) - px * 10, cy + s * (r - 4) - py * 10)]
+                  d.polygon(pts, fill=col)
+              d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=col)
+              d.ellipse((cx - r * .4, cy - r * .4, cx + r * .4, cy + r * .4), fill=hole)
+
+
+          # -------------------------------------------------------------------- car
+          def draw_car(d, cx, gy, s, ch, t, talking=False, shake=0.0, spin=0.0, fx=None):
+              """Cartoon car facing right. cx = centre x, gy = ground y, s = scale."""
+              ev = ch["kind"] == "ev"
+              col = ch["color"]
+              gy += math.sin(t * 40) * shake + (math.sin(t * 16) * 3 if talking else 0)
+
+              def P(x, y):
+                  return (cx + x * s, gy + y * s)
+
+              def R(x0, y0, x1, y1):
+                  return [*P(x0, y0), *P(x1, y1)]
+
+              if fx == "smoke" and not ev:
+                  for k in range(7):
+                      age = (t * 1.8 + k / 7) % 1
+                      g = int(110 + age * 110)
+                      r = (8 + age * 30) * s
+                      x, y = P(-215 - age * 190, -58 - age * 60)
+                      d.ellipse((x - r, y - r, x + r, y + r), fill=(g, g, g))
+              if fx == "speed":
+                  for k in range(8):
+                      ln = 120 + (k * 37) % 90
+                      sh = ((t * 5 + k * 0.37) % 1) * 90
+                      y = gy - (25 + k * 20) * s
+                      d.line([(cx - (215 + ln + sh) * s, y), (cx - (215 + sh) * s, y)], fill=(190, 225, 255), width=4)
+              if ev:  # soft blue glow under the car
+                  d.ellipse(R(-230, -14, 230, 26), fill=(40, 90, 160))
+              d.ellipse(R(-215, -8, 215, 16), fill=(25, 25, 32))
+
+              if ev:
+                  d.rounded_rectangle(R(-200, -105, 200, -45), radius=int(30 * s), fill=col)
+                  d.polygon([P(-140, -105), P(-80, -160), P(70, -165), P(150, -105)], fill=col)
+                  d.polygon([P(-120, -108), P(-75, -150), P(-5, -152), P(-5, -108)], fill=(150, 205, 240))
+                  d.polygon([P(5, -108), P(5, -152), P(65, -154), P(125, -108)], fill=(150, 205, 240))
+                  d.polygon([P(-20, -100), P(-45, -75), P(-28, -75), P(-38, -52), P(-10, -82), P(-28, -82)], fill=BLUE)
+                  d.rounded_rectangle(R(176, -92, 202, -82), radius=3, fill=(255, 255, 255))
+                  d.rounded_rectangle(R(-202, -92, -178, -82), radius=3, fill=(255, 70, 70))
+                  eyes = [(30, -128), (85, -128)]
+              else:
+                  d.rectangle(R(-222, -70, -200, -58), fill=(120, 120, 130))  # exhaust
+                  d.rounded_rectangle(R(-205, -110, 205, -45), radius=int(14 * s), fill=col)
+                  d.polygon([P(-125, -110), P(-95, -172), P(80, -172), P(120, -110)], fill=col)
+                  d.polygon([P(-105, -114), P(-82, -162), P(-10, -162), P(-10, -114)], fill=(150, 205, 240))
+                  d.polygon([P(0, -114), P(0, -162), P(72, -162), P(104, -114)], fill=(150, 205, 240))
+                  d.ellipse(R(180, -98, 204, -74), fill=(255, 235, 120))
+                  d.ellipse(R(-204, -98, -184, -78), fill=(220, 40, 40))
+                  d.line([P(-60, -108), P(-60, -50)], fill=(150, 70, 20), width=3)
+                  eyes = [(22, -138), (62, -138)]
+
+              for ex, ey in eyes:  # eyes
+                  x, y = P(ex, ey)
+                  r = 13 * s
+                  d.ellipse((x - r, y - r, x + r, y + r), fill=(255, 255, 255))
+                  d.ellipse((x - r * .45 + 3 * s, y - r * .45, x + r * .45 + 3 * s, y + r * .45), fill=(15, 15, 20))
+              if talking and math.sin(t * 14) > -0.2:  # mouth
+                  d.ellipse(R(40, -80, 95, -57), fill=(40, 10, 20))
+              else:
+                  d.line([P(40, -66), P(95, -66)], fill=(40, 10, 20), width=max(2, int(5 * s)))
+
+              for wx in (-125, 125):  # wheels
+                  x, y = P(wx, -38)
+                  r = 40 * s
+                  d.ellipse((x - r, y - r, x + r, y + r), fill=(22, 22, 28))
+                  r2 = r * .55
+                  d.ellipse((x - r2, y - r2, x + r2, y + r2), fill=(190, 190, 200))
+                  for k in range(4):
+                      a = spin + k * math.pi / 2
+                      d.line([(x, y), (x + math.cos(a) * r2, y + math.sin(a) * r2)], fill=(60, 60, 70), width=3)
+
+
+          # ---------------------------------------------------------- scene classify
+          def scene_kind(sc):
+              txt = (sc.get("visual", "") + " " + sc.get("title", "")).lower()
+              if "split" in txt or "inside" in txt:
+                  return "inside"
+              if "accelerat" in txt:
+                  return "accel"
+              if "station" in txt or "charging" in txt or "fuel" in txt:
+                  return "station"
+              if "mechanic" in txt or "servic" in txt or "maintenance" in txt:
+                  return "garage"
+              if "city" in txt or "winner" in txt:
+                  return "city"
+              return "start"
+
+
+          # -------------------------------------------------------------- backgrounds
+          def bg_track():
+              img = gradient((90, 170, 240), (210, 235, 250))
+              d = ImageDraw.Draw(img)
+              d.rectangle((0, 520, W, 640), fill=(60, 60, 80))
+              rnd = random.Random(3)
+              for x in range(10, W, 26):
+                  for y in range(535, 630, 24):
+                      d.ellipse((x, y, x + 16, y + 16), fill=rnd.choice(
+                          [(255, 90, 90), (255, 210, 80), (90, 200, 120), (240, 240, 240), (100, 150, 255)]))
+              d.rectangle((0, 640, W, 1320), fill=(62, 62, 72))
+              d.rectangle((0, 630, W, 646), fill=(220, 60, 60))
+              d.rectangle((0, 1314, W, 1330), fill=(240, 240, 240))
+              return img
+
+
+          def bg_inside():
+              return gradient((25, 30, 55), (8, 10, 24))
+
+
+          def bg_station():
+              img = gradient((255, 180, 110), (255, 235, 205))
+              d = ImageDraw.Draw(img)
+              d.rectangle((0, 420, W, 480), fill=(45, 50, 70))
+              d.rectangle((0, 480, W, 490), fill=(255, 240, 180))
+              d.rectangle((0, 1000, W, 1330), fill=(80, 80, 90))
+              d.rectangle((0, 1160, W, 1168), fill=(240, 200, 60))
+              return img
+
+
+          def bg_garage():
+              img = gradient((70, 85, 105), (40, 48, 65))
+              d = ImageDraw.Draw(img)
+              d.rectangle((60, 300, W - 60, 640), fill=(95, 110, 130))
+              for x in range(90, W - 60, 40):
+                  for y in range(330, 630, 40):
+                      d.ellipse((x, y, x + 6, y + 6), fill=(60, 72, 90))
+              ctext(d, (540, 350), "SERVICE CENTER", font(48), (255, 220, 100))
+              d.rectangle((0, 1010, W, 1330), fill=(58, 58, 64))
+              return img
+
+
+          def bg_city():
+              img = gradient((12, 12, 42), (70, 45, 105))
+              d = ImageDraw.Draw(img)
+              rnd = random.Random(7)
+              for _ in range(90):
+                  x, y = rnd.randint(0, W), rnd.randint(250, 700)
+                  d.ellipse((x, y, x + 3, y + 3), fill=(255, 255, 255))
+              d.ellipse((790, 310, 930, 450), fill=(245, 240, 215))
+              x = -20
+              while x < W:
+                  w, h = rnd.randint(90, 170), rnd.randint(250, 650)
+                  d.rectangle((x, 1000 - h, x + w, 1000), fill=(26, 24, 58))
+                  d.rectangle((x, 1000 - h, x + w, 1000 - h + 6), fill=rnd.choice([(0, 230, 255), (255, 60, 200), (120, 255, 150)]))
+                  for wx in range(x + 12, x + w - 14, 26):
+                      for wy in range(1000 - h + 24, 985, 32):
+                          if rnd.random() < 0.4:
+                              d.rectangle((wx, wy, wx + 12, wy + 16), fill=(255, 225, 120))
+                  x += w + 8
+              d.rectangle((0, 1000, W, 1330), fill=(35, 35, 50))
+              d.rectangle((0, 1000, W, 1006), fill=(0, 230, 255))
+              return img
+
+
+          BG = {"start": bg_track, "accel": bg_track, "inside": bg_inside,
+                "station": bg_station, "garage": bg_garage, "city": bg_city}
+          _bg_cache = {}
+
+
+          def background(kind):
+              if kind not in _bg_cache:
+                  _bg_cache[kind] = BG[kind]()
+              return _bg_cache[kind].copy()
+
+
+          # ------------------------------------------------------- dynamic scene art
+          def dashes(d, off, y=980):
+              for x in range(-int(off) % 160 - 160, W, 160):
+                  d.rectangle((x, y - 5, x + 90, y + 5), fill=(235, 235, 235))
+
+
+          LANES = [900, 1200]
+
+
+          def draw_start(d, ch, lt, dur, t, spk):
+              dashes(d, 0)
+              for r in range(24):
+                  for c in range(2):
+                      d.rectangle((800 + c * 28, 650 + r * 28, 828 + c * 28, 678 + r * 28),
+                                  fill=(255, 255, 255) if (r + c) % 2 else (20, 20, 20))
+              for i, c in enumerate(ch[:2]):
+                  draw_car(d, 360, LANES[i], 1.0, c, t, talking=spk == i,
+                           shake=2.0 if c["kind"] == "ice" else 0.5, spin=t * 2)
+              txt = str(3 - int(lt / 0.8)) if lt < 2.4 else ("GO!" if lt < 3.4 else "")
+              if txt:
+                  ctext(d, (930, 1030), txt, font(150), (255, 230, 80))
+
+
+          def draw_accel(d, ch, lt, dur, t, spk):
+              p = max(0.0, min(1.0, lt / dur))
+              dashes(d, t * 900)
+              for i, c in enumerate(ch[:2]):
+                  if c["kind"] == "ev":
+                      x = 220 + 600 * (1 - (1 - p) ** 2.2)
+                  else:
+                      x = 220 + 450 * p ** 1.5
+                  draw_car(d, x, LANES[i], 1.0, c, t, talking=spk == i,
+                           shake=3.0 if c["kind"] == "ice" else 0.0, spin=t * 25,
+                           fx="speed" if c["kind"] == "ev" else "smoke")
+              ctext(d, (540, 580), "0 - 100", font(46), (255, 255, 255))
+
+
+          def draw_inside(d, ch, lt, dur, t, spk):
+              for i, c in enumerate(ch[:2]):
+                  x0 = 40 + i * 520
+                  x1 = x0 + 480
+                  cx = (x0 + x1) // 2
+                  ev = c["kind"] == "ev"
+                  d.rounded_rectangle((x0, 300, x1, 1230), radius=40,
+                                      fill=(22, 52, 95) if ev else (84, 42, 18), outline=c["accent"], width=6)
+                  ctext(d, (cx, 352), "ELECTRIC MOTOR" if ev else "PETROL ENGINE", font(44), c["accent"])
+                  draw_car(d, cx, 620, 0.6, c, t, talking=spk == i, spin=t * 4)
+                  if ev:
+                      d.rounded_rectangle((x0 + 60, 720, x1 - 60, 840), radius=14, outline=(255, 255, 255), width=5)
+                      d.rectangle((x1 - 60, 765, x1 - 48, 795), fill=(255, 255, 255))
+                      for k in range(6):
+                          on = k <= int(t * 3) % 7
+                          d.rectangle((x0 + 76 + k * 54, 736, x0 + 120 + k * 54, 824),
+                                      fill=BLUE if on else (40, 70, 110))
+                      ctext(d, (cx, 880), "BATTERY", font(38), (255, 255, 255))
+                      d.line([(cx, 905), (cx, 960)], fill=(255, 220, 70), width=8)
+                      for k in range(4):
+                          y = 905 + ((t * 1.5 + k / 4) % 1) * 55
+                          d.ellipse((cx - 9, y - 9, cx + 9, y + 9), fill=(255, 255, 160))
+                      d.ellipse((cx - 100, 960, cx + 100, 1160), fill=(50, 60, 80), outline=BLUE, width=6)
+                      for k in range(3):
+                          a = t * 9 + k * 2 * math.pi / 3
+                          d.line([(cx, 1060), (cx + math.cos(a) * 80, 1060 + math.sin(a) * 80)], fill=(255, 255, 255), width=12)
+                      ctext(d, (cx, 1198), "MOTOR", font(36), (255, 255, 255))
+                  else:
+                      for k in range(4):
+                          xx = x0 + 55 + k * 95
+                          ph = math.sin(t * 8 + k * 1.57)
+                          py = 800 + 60 * ph
+                          d.rectangle((xx, 700, xx + 80, 940), fill=(50, 50, 55), outline=(150, 150, 160), width=3)
+                          if ph > 0.85:
+                              d.ellipse((xx + 8, 706, xx + 72, 770), fill=(255, 120, 30))
+                              d.ellipse((xx + 22, 716, xx + 58, 752), fill=(255, 215, 60))
+                          d.line([(xx + 40, py + 50), (xx + 40, 1015)], fill=(170, 170, 180), width=10)
+                          d.rectangle((xx + 6, py, xx + 74, py + 50), fill=(190, 190, 200))
+                      d.rectangle((x0 + 40, 1005, x1 - 40, 1035), fill=(120, 120, 130))
+                      ctext(d, (cx, 1110), "BURNS PETROL", font(40), (255, 255, 255))
+                      ctext(d, (cx, 1170), "TO MAKE POWER", font(34), (255, 200, 150))
+
+
+          def draw_station(d, ch, lt, dur, t, spk):
+              centers, devs, gy, s = [250, 760], [470, 990], 1060, 0.7
+              p = max(0.0, min(1.0, lt / dur))
+              for i, c in enumerate(ch[:2]):
+                  ev = c["kind"] == "ev"
+                  cxx, dx = centers[i], devs[i]
+                  gx = cxx - 150
+                  ctext(d, (cxx, 610), "BATTERY" if ev else "FUEL", font(34), (40, 40, 50))
+                  d.rounded_rectangle((gx, 640, gx + 300, 690), radius=14, fill=(30, 30, 40), outline=(255, 255, 255), width=4)
+                  d.rounded_rectangle((gx + 6, 646, gx + 6 + int(288 * (0.15 + 0.85 * p)), 684), radius=10,
+                                      fill=(80, 210, 120) if ev else (255, 170, 50))
+                  draw_car(d, cxx, gy, s, c, t, talking=spk == i, spin=0)
+                  if ev:
+                      d.rounded_rectangle((dx - 35, gy - 240, dx + 35, gy), radius=10, fill=(235, 235, 240))
+                      d.rectangle((dx - 24, gy - 210, dx + 24, gy - 150), fill=(40, 120, 220))
+                      r = 14 + 4 * math.sin(t * 6)
+                      d.ellipse((dx - r, gy - 262 - r, dx + r, gy - 262 + r), fill=(90, 230, 255))
+                      pts = [(dx - 35, gy - 120), (dx - 70, gy - 60), (cxx + 110, gy - 50)]
+                  else:
+                      d.rounded_rectangle((dx - 55, gy - 290, dx + 55, gy), radius=10, fill=(200, 50, 50))
+                      d.rectangle((dx - 40, gy - 260, dx + 40, gy - 200), fill=(60, 220, 120))
+                      pts = [(dx - 55, gy - 150), (dx - 90, gy - 70), (cxx + 110, gy - 50)]
+                  d.line(pts, fill=(15, 15, 20), width=10, joint="curve")
+                  if ev:
+                      k = (t * 1.2) % 1
+                      d.ellipse((pts[1][0] - 7 + (pts[2][0] - pts[1][0]) * k, pts[1][1] - 7 + (pts[2][1] - pts[1][1]) * k,
+                                 pts[1][0] + 7 + (pts[2][0] - pts[1][0]) * k, pts[1][1] + 7 + (pts[2][1] - pts[1][1]) * k),
+                                fill=(255, 255, 120))
+
+
+          def draw_garage(d, ch, lt, dur, t, spk):
+              centers, gy, s = [250, 810], 1060, 0.7
+              for i, c in enumerate(ch[:2]):
+                  ev = c["kind"] == "ev"
+                  cxx = centers[i]
+                  draw_car(d, cxx, gy, s, c, t, talking=spk == i)
+                  if ev:
+                      gear(d, cxx, 720, 38, t * 1.2, (130, 200, 255))
+                      lines = ["FEWER MOVING", "PARTS"]
+                  else:
+                      for k, gx in enumerate((-85, 0, 85)):
+                          gear(d, cxx + gx, 700 + (k % 2) * 20, 34, t * (1.5 if k % 2 == 0 else -1.5), (255, 170, 80))
+                      lines = ["OIL - FILTERS", "SERVICE"]
+                  for j, ln in enumerate(lines):
+                      ctext(d, (cxx, 800 + j * 40), ln, font(32), (255, 255, 255))
+              mx, direction = 530, (-1 if int(t / 1.6) % 2 == 0 else 1)
+              sw = math.sin(t * 10)
+              d.ellipse((mx - 38, 790, mx + 38, 866), fill=(240, 200, 160))
+              d.rectangle((mx - 42, 780, mx + 42, 806), fill=(230, 190, 40))
+              d.line([(mx, 866), (mx, 970)], fill=(60, 120, 200), width=14)
+              d.line([(mx, 970), (mx - 28, 1055)], fill=(40, 50, 80), width=14)
+              d.line([(mx, 970), (mx + 28, 1055)], fill=(40, 50, 80), width=14)
+              wx, wy = mx + direction * (115 + 14 * sw), 920 - 20 * sw
+              d.line([(mx, 890), (wx, wy)], fill=(60, 120, 200), width=12)
+              d.ellipse((wx - 16, wy - 16, wx + 16, wy + 16), outline=(210, 210, 220), width=8)
+              d.line([(mx, 890), (mx - direction * 30, 960)], fill=(60, 120, 200), width=12)
+
+
+          def draw_city(d, ch, lt, dur, t, spk):
+              for k in range(3):
+                  x = ((t * 60 * (k + 1) + k * 400) % (W + 200)) - 100
+                  y = 440 + k * 90 + 10 * math.sin(t * 2 + k)
+                  d.ellipse((x - 22, y - 8, x + 22, y + 8), fill=(200, 200, 220))
+                  d.ellipse((x - 4, y + 4, x + 4, y + 12),
+                            fill=(255, 60, 60) if int(t * 3 + k) % 2 else (60, 255, 120))
+              for i, c in enumerate(ch[:2]):
+                  draw_car(d, [300, 780][i], 1180, 0.85, c, t, talking=spk == i)
+
+
+          DRAW = {"start": draw_start, "accel": draw_accel, "inside": draw_inside,
+                  "station": draw_station, "garage": draw_garage, "city": draw_city}
+
+
+          # ------------------------------------------------------------------- frame
+          def frame(t, sc, chars, title, total):
+              lt, dur = t - sc["start"], sc["end"] - sc["start"]
+              kind = scene_kind(sc["sc"])
+              img = background(kind)
+              d = ImageDraw.Draw(img)
+              cur = None
+              for l in sc["lines"]:
+                  if l["start"] <= t:
+                      cur = l
+              speaking = cur is not None and cur["start"] <= t < cur["end"]
+              DRAW[kind](d, chars, lt, dur, t, cur["idx"] if speaking else -2)
+
+              # header
+              ctext(d, (540, 70), title.upper(), font(36), (255, 255, 255))
+              heading = f'{sc["sc"]["id"]}. {sc["sc"]["title"]}'
+              size = 72
+              while size > 36 and font(size).getlength(heading) > W - 100:
+                  size -= 4
+              ctext(d, (540, 150), heading, font(size), (255, 230, 90))
+
+              # caption
+              if cur:
+                  color = chars[cur["idx"]]["accent"] if cur["idx"] >= 0 else PURPLE
+                  d.rounded_rectangle((40, 1360, 1040, 1830), radius=36, fill=(18, 22, 38), outline=color, width=6)
+                  nm = cur["name"]
+                  pw = int(font(44).getlength(nm)) + 60
+                  d.rounded_rectangle((80, 1330, 80 + pw, 1396), radius=33, fill=color)
+                  d.text((80 + pw // 2, 1363), nm, font=font(44), fill=(10, 10, 20), anchor="mm")
+                  for fs in range(68, 40, -4):
+                      f = font(fs)
+                      lines = wrap(cur["text"], f, 900)
+                      if len(lines) * fs * 1.3 <= 360:
+                          break
+                  y = 1615 - (len(lines) - 1) * fs * 1.3 / 2 + 20
+                  for ln in lines:
+                      d.text((540, y), ln, font=f, fill=(255, 255, 255), anchor="mm")
+                      y += fs * 1.3
+
+              d.rectangle((0, 1890, int(W * t / total), 1904), fill=BLUE)
+              k = max(0.0, min(1.0, lt / 0.3, (dur - lt) / 0.3))
+              if k < 1:
+                  img = Image.blend(Image.new("RGB", (W, H)), img, k)
+              return img
+
+
+          # --------------------------------------------------------------- timeline
+          _n = itertools.count()
+
+
+          async def _tts(text, voice, rate, pitch, path):
+              import edge_tts
+              await edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).save(path)
+
+
+          ESPEAK = {"ev": "-v en-us+m3 -p 60 -s 165", "ice": "-v en-us+m7 -p 20 -s 150",
+                    "narrator": "-v en-us+f3 -p 60 -s 160"}
+          _edge_ok = True
+
+
+          def synth(text, kind, wd):
+              """edge-tts first (nice voices); falls back to espeak-ng (offline, robotic)."""
+              global _edge_ok
+              n = next(_n)
+              mp3, wav = os.path.join(wd, f"l{n}.mp3"), os.path.join(wd, f"l{n}.wav")
+              raw = os.path.join(wd, f"r{n}.wav")
+              voice, rate, pitch = VOICES[kind]
+              try:
+                  if not _edge_ok:
+                      raise RuntimeError("edge-tts unavailable")
+                  asyncio.run(_tts(text, voice, rate, pitch, mp3))
+                  src = mp3
+              except Exception as e:
+                  if _edge_ok:
+                      print(f"  ! edge-tts failed ({e.__class__.__name__}); trying espeak-ng", file=sys.stderr)
+                  _edge_ok = False
+                  if not shutil.which("espeak-ng"):
+                      return None, 0.0
+                  subprocess.run(["espeak-ng", *ESPEAK[kind].split(), "-w", raw, text], check=True)
+                  src = raw
+              try:
+                  subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-ar", str(SR), "-ac", "1",
+                                  "-sample_fmt", "s16", wav], check=True)
+                  with wave.open(wav) as w:
+                      return wav, w.getnframes() / w.getframerate()
+              except Exception as e:
+                  print(f"  ! audio failed ({e}); using silence", file=sys.stderr)
+                  return None, 0.0
+
+
+          def speaker_index(name, chars):
+              n = name.strip().lower()
+              for i, c in enumerate(chars):
+                  if n in (c["id"], c["name"]):
+                      return i
+              return -1  # narrator / unknown
+
+
+          def load_chars(story):
+              out = []
+              for c in story["characters"][:2]:
+                  blob = " ".join(str(c.get(k, "")) for k in ("type", "name", "id")).lower()
+                  kind = "ev" if any(w in blob for w in ("electric", "tesla", "battery")) else "ice"
+                  out.append(dict(id=c["id"].lower(), name=c["name"].lower(), display=c["name"], kind=kind,
+                                  color=EV_COL if kind == "ev" else ICE_COL,
+                                  accent=BLUE if kind == "ev" else ORANGE))
+              return out
+
+
+          def build_timeline(story, chars, wd, use_tts):
+              raw = []
+              for sc in story["scenes"]:
+                  lines = []
+                  for dl in sc["dialogue"]:
+                      idx = speaker_index(dl["character"], chars)
+                      kind = chars[idx]["kind"] if idx >= 0 else "narrator"
+                      wav, dur = synth(dl["text"], kind, wd) if use_tts else (None, 0.0)
+                      if not wav:
+                          dur = max(1.8, len(dl["text"].split()) * 0.38)
+                      lines.append(dict(idx=idx, name=dl["character"], text=dl["text"], wav=wav, dur=dur))
+                  raw.append((sc, lines))
+              natural = sum(0.7 + sum(l["dur"] + 0.45 for l in ls) + 0.35 for _, ls in raw)
+              m = re.search(r"\d+", str(story.get("duration", "")))
+              extra = max(0.0, (int(m.group()) - natural) / len(raw)) if m else 0.0
+
+              scenes, t = [], 0.0
+              for sc, ls in raw:
+                  s = dict(sc=sc, start=t, lines=[])
+                  cur = t + 0.7
+                  for l in ls:
+                      l.update(start=cur, end=cur + l["dur"])
+                      s["lines"].append(l)
+                      cur += l["dur"] + 0.45
+                  s["end"] = cur + 0.35 + extra
+                  scenes.append(s)
+                  t = s["end"]
+              return scenes, t
+
+
+          def mix_audio(scenes, total, path):
+              buf = bytearray(int(total * SR) * 2 + SR * 2)
+              for sc in scenes:
+                  for l in sc["lines"]:
+                      if l["wav"]:
+                          with wave.open(l["wav"]) as w:
+                              data = w.readframes(w.getnframes())
+                          off = int(l["start"] * SR) * 2
+                          buf[off:off + len(data)] = data
+              with wave.open(path, "wb") as w:
+                  w.setnchannels(1)
+                  w.setsampwidth(2)
+                  w.setframerate(SR)
+                  w.writeframes(bytes(buf))
+
+
+          # ------------------------------------------------------------------- main
+          def main():
+              ap = argparse.ArgumentParser()
+              ap.add_argument("story")
+              ap.add_argument("-o", "--out", default="story.mp4")
+              ap.add_argument("--fps", type=int, default=30)
+              ap.add_argument("--no-tts", action="store_true")
+              ap.add_argument("--stills")
+              a = ap.parse_args()
+
+              if not shutil.which("ffmpeg"):
+                  sys.exit("ffmpeg not found - install it first (e.g. sudo apt install ffmpeg)")
+              with open(a.story, encoding="utf-8") as f:
+                  story = json.load(f)
+              chars = load_chars(story)
+              title = story.get("title", "Story")
+
+              with tempfile.TemporaryDirectory() as wd:
+                  print("Building timeline" + ("" if a.no_tts else " + voices") + "...")
+                  scenes, total = build_timeline(story, chars, wd, not a.no_tts)
+                  print(f"Video length: {total:.1f}s")
+
+                  if a.stills:
+                      os.makedirs(a.stills, exist_ok=True)
+                      for sc in scenes:
+                          t = sc["start"] + 0.6 * (sc["end"] - sc["start"])
+                          p = os.path.join(a.stills, f'scene_{sc["sc"]["id"]}.png')
+                          frame(t, sc, chars, title, total).save(p)
+                          print("saved", p)
+                      return
+
+                  audio = os.path.join(wd, "audio.wav")
+                  mix_audio(scenes, total, audio)
+                  cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                         "-s", f"{W}x{H}", "-r", str(a.fps), "-i", "-", "-i", audio,
+                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+                         "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", a.out]
+                  proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+                  n, si = int(total * a.fps), 0
+                  for fr in range(n):
+                      t = fr / a.fps
+                      while si < len(scenes) - 1 and t >= scenes[si]["end"]:
+                          si += 1
+                      proc.stdin.write(frame(t, scenes[si], chars, title, total).tobytes())
+                      if fr % (a.fps * 5) == 0:
+                          print(f"  {fr * 100 // n}%")
+                  proc.stdin.close()
+                  proc.wait()
+              print("Done ->", a.out)
+
+
+          if __name__ == "__main__":
+              main()
+          PYEOF
+
+      - name: Install ffmpeg, fonts and fallback voice
         run: |
-          set -o pipefail
-          npx remotion render src/index.tsx Viral out/short.mp4 --gl=swangle --log=verbose --scale="${{ inputs.render_scale }}" 2>&1 | tee out/logs/render.log
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
 
-      - name: Verify the output video
+      - name: Install Python packages
+        run: pip install pillow edge-tts
+
+      - name: Validate story JSON
+        run: python -c "import json,sys; json.load(open('$STORY_FILE', encoding='utf-8')); print('story OK')"
+
+      - name: Render video
         run: |
-          ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,r_frame_rate,duration -of default=nw=1 out/short.mp4 | tee out/logs/ffprobe.txt
-          test -s out/short.mp4
+          mkdir -p output
+          NAME=$(python -c "import json,re; t=json.load(open('$STORY_FILE', encoding='utf-8')).get('title','story'); print(re.sub(r'[^A-Za-z0-9]+','_',t).strip('_'))")
+          echo "VIDEO=output/${NAME}.mp4" >> "$GITHUB_ENV"
+          FLAGS=""
+          if [ "${{ inputs.no_tts }}" = "true" ]; then FLAGS="--no-tts"; fi
+          python story2video.py "$STORY_FILE" -o "output/${NAME}.mp4" --fps "$FPS" $FLAGS
 
-      - name: Upload video and logs
-        if: always()
+      - name: Upload video artifact
         uses: actions/upload-artifact@v4
         with:
-          name: short
-          path: |
-            out/short.mp4
-            story.json
-            out/logs/
-          if-no-files-found: warn
+          name: story-video
+          path: output/*.mp4
+          retention-days: 14
+
+      - name: Publish as GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: video-${{ github.run_number }}
+          name: Video ${{ github.run_number }}
+          files: ${{ env.VIDEO }}
