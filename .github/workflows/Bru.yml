@@ -19,18 +19,18 @@ jobs:
 
       - name: Extract ZIP file
         run: |
-          ZIP="viral-reel-ai-director.zip"
+          ZIP="st.zip"
 
           if [ ! -f "$ZIP" ]; then
             echo "ERROR: $ZIP not found in repository root"
             exit 1
           fi
 
-          mkdir -p viral-reel-ai-director
-          unzip -o "$ZIP" -d viral-reel-ai-director
+          mkdir -p st
+          unzip -o "$ZIP" -d st
 
           echo "Extraction completed!"
-          ls -lah viral-reel-ai-director
+          ls -lah st
 
       - name: Commit extracted files
         run: |
