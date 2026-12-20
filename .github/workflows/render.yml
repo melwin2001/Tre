@@ -13,21 +13,24 @@ on:
         required: false
       revision_rounds:
         description: "AI quality-control revision rounds (0 disables)"
-        default: "2"
+        default: "0"
       preview_frames:
         description: "Preview frames rendered per scene for QC (1-3)"
         default: "2"
       vision_model:
-        description: "OPTIONAL local vision model (e.g. qwen2.5vl:7b). Empty = pixel/geometry checks only"
+        description: "OPTIONAL local vision model (e.g. qwen2.5vl:7b) that inspects preview frames. Empty = pixel/geometry checks only"
         required: false
       render_scale:
         description: "Final render scale (1 = 1080x1920; 0.5 = 540x960, ~4x faster)"
         default: "1"
 
 env:
-  PYTHONUNBUFFERED: "1"
+  PYTHONUNBUFFERED: "1"          # every log line appears immediately in the Actions console
   OLLAMA_MODEL: gpt-oss:20b
-  OLLAMA_THINK: medium
+  OLLAMA_THINK: low               # low | medium | high
+  OLLAMA_STALL_SECS: "240"
+  OLLAMA_NUM_PREDICT: "3500"
+  QC_BUDGET_SECS: "1500"
   OLLAMA_NUM_CTX: "16384"
 
 jobs:
@@ -37,18 +40,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unzip st.zip into the repo root (replacing old code)
+      - name: Remove old code and extract st-fixed.zip
         run: |
-          set -x
-          test -f st.zip || { echo "ERROR: st.zip not found in the repo root. Upload it next to .github/"; exit 1; }
-          rm -rf /tmp/st && mkdir /tmp/st
-          unzip -q st.zip -d /tmp/st
-          n=$(ls -A /tmp/st | wc -l)
-          if [ "$n" -eq 1 ] && [ -d "/tmp/st/$(ls -A /tmp/st)" ]; then src="/tmp/st/$(ls -A /tmp/st)"; else src=/tmp/st; fi
-          rm -rf scene_engine renderers director generation quality audio src tests examples public
-          cp -a "$src"/. .
-          ls -la scene_engine
-          test -f gen.py && test -f package.json && test -f package-lock.json || { echo "ERROR: project files missing after unzip"; exit 1; }
+          test -f st-fixed.zip || { echo "st-fixed.zip not found in repo root"; exit 1; }
+          rm -rf generation quality director audio scene_engine renderers src tests examples public node_modules out
+          rm -f gen.py story.json package.json package-lock.json tsconfig.json remotion.config.ts README.md
+          unzip -o -q st-fixed.zip
+          ls -la
 
       - name: Free disk space
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc && df -h /
