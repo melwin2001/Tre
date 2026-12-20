@@ -1,4 +1,4 @@
-name: Story JSON to Video
+name: Story JSON to Videow
 
 on:
   workflow_dispatch:
