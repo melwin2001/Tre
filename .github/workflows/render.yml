@@ -123,4 +123,15 @@ jobs:
           ls -la out/short.mp4
           test -s out/short.mp4
 
-      - name: Upload v
+      - name: Upload video, plan, previews and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: short
+          path: |
+            out/short.mp4
+            story.json
+            out/work/
+            out/logs/
+            ollama.log
+          if-no-files-found: warn
