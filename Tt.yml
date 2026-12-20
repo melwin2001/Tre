@@ -1,0 +1,86 @@
+name: render-from-story
+# Feed a finished story.json -> video. No AI model, no Ollama: fast and free.
+# Story source (first match wins): 1) the "story_json" input (paste the JSON)  2) my.story.json in the repo root
+# 3) demo: examples/four_friends.story.json
+on:
+  workflow_dispatch:
+    inputs:
+      story_json:
+        description: "Paste the full story.json here (empty = use my.story.json from the repo, else the demo story)"
+        required: false
+      render_scale:
+        description: "Final render scale (1 = 1080x1920; 0.5 = 540x960, ~4x faster)"
+        default: "1"
+
+env:
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Remove old code and extract the zip
+        run: |
+          ZIP=$(ls st-new.zip st-fixed.zip 2>/dev/null | head -1)
+          [ -n "$ZIP" ] || { echo "st-new.zip not found in repo root"; exit 1; }
+          echo "extracting $ZIP"
+          rm -rf generation quality director audio scene_engine renderers src tests examples public node_modules out
+          rm -f gen.py from_story.py story.json package.json package-lock.json tsconfig.json remotion.config.ts README.md
+          unzip -o -q "$ZIP"
+          ls -la
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          npm ci || npm install
+          pip install numpy pillow
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq espeak-ng ffmpeg
+          sudo apt-get install -y -qq libnss3 libdbus-1-3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libgbm1 libasound2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libpango-1.0-0 libcairo2 || true
+          npx tsc --noEmit
+
+      - name: Pick the story
+        env:
+          STORY_JSON: ${{ inputs.story_json }}
+        run: |
+          if [ -n "$STORY_JSON" ]; then printf '%s' "$STORY_JSON" > my.story.json; echo "using pasted story_json"
+          elif [ -f my.story.json ]; then echo "using my.story.json from the repo"
+          else cp examples/four_friends.story.json my.story.json; echo "no story given: using the demo story"; fi
+          python3 -c "import json;s=json.load(open('my.story.json'));print('title:',s.get('title'),'| scenes:',len(s.get('scenes',[])))"
+
+      - name: Validate, narrate, mix audio (writes story.json)
+        run: |
+          set -o pipefail
+          mkdir -p out/logs
+          python3 from_story.py my.story.json 2>&1 | tee out/logs/from_story.log
+
+      - name: Render video with Remotion
+        run: |
+          set -o pipefail
+          npx remotion render src/index.tsx Viral out/short.mp4 --gl=swangle --log=verbose --scale="${{ inputs.render_scale }}" 2>&1 | tee out/logs/render.log
+
+      - name: Verify the output video
+        run: |
+          ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,r_frame_rate,duration -of default=nw=1 out/short.mp4 | tee out/logs/ffprobe.txt
+          test -s out/short.mp4
+
+      - name: Upload video and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: short
+          path: |
+            out/short.mp4
+            story.json
+            out/logs/
+          if-no-files-found: warn
