@@ -18,16 +18,16 @@ on:
         description: "Preview frames rendered per scene for QC (1-3)"
         default: "2"
       vision_model:
-        description: "OPTIONAL local vision model (e.g. qwen2.5vl:7b) that inspects preview frames. Empty = pixel/geometry checks only"
+        description: "OPTIONAL local vision model (e.g. qwen2.5vl:7b). Empty = pixel/geometry checks only"
         required: false
       render_scale:
         description: "Final render scale (1 = 1080x1920; 0.5 = 540x960, ~4x faster)"
         default: "1"
 
 env:
-  PYTHONUNBUFFERED: "1"          # every log line appears immediately in the Actions console
+  PYTHONUNBUFFERED: "1"
   OLLAMA_MODEL: gpt-oss:20b
-  OLLAMA_THINK: medium            # low | medium | high
+  OLLAMA_THINK: medium
   OLLAMA_NUM_CTX: "16384"
 
 jobs:
@@ -36,6 +36,18 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
+
+      - name: Unzip st.zip into the repo root
+        run: |
+          set -x
+          test -f st.zip || { echo "ERROR: st.zip not found in the repo root. Upload it next to .github/"; exit 1; }
+          rm -rf /tmp/st && mkdir /tmp/st
+          unzip -q st.zip -d /tmp/st
+          n=$(ls -A /tmp/st | wc -l)
+          if [ "$n" -eq 1 ] && [ -d "/tmp/st/$(ls -A /tmp/st)" ]; then src="/tmp/st/$(ls -A /tmp/st)"; else src=/tmp/st; fi
+          cp -a "$src"/. .
+          ls -la
+          test -f gen.py && test -f package.json && test -f package-lock.json || { echo "ERROR: project files missing after unzip"; exit 1; }
 
       - name: Free disk space
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc && df -h /
@@ -111,15 +123,4 @@ jobs:
           ls -la out/short.mp4
           test -s out/short.mp4
 
-      - name: Upload video, plan, previews and logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: short
-          path: |
-            out/short.mp4
-            story.json
-            out/work/
-            out/logs/
-            ollama.log
-          if-no-files-found: warn
+      - name: Upload v
