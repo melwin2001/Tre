@@ -1,0 +1,261 @@
+name: Make viral reels
+on:
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: "YouTube or direct video link (blank = use files in input/)"
+        required: false
+      captions:
+        type: boolean
+        default: true
+      max_seconds:
+        default: "60"
+
+permissions:
+  contents: read
+
+jobs:
+  reels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      MODEL: qwen2.5:3b
+      CAPTIONS: ${{ inputs.captions }}
+      MAX_SECONDS: ${{ inputs.max_seconds }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core fonts-noto-core
+          pip install faster-whisper
+          curl -fsSL https://ollama.com/install.sh | sh
+      - name: Start local LLM
+        run: |
+          curl -s http://127.0.0.1:11434 >/dev/null || (nohup ollama serve > ollama.log 2>&1 &)
+          for i in $(seq 30); do curl -s http://127.0.0.1:11434 >/dev/null && break; sleep 2; done
+          ollama pull "$MODEL"
+      - uses: denoland/setup-deno@v2
+        if: inputs.video_url != ''
+      - name: Download video
+        if: inputs.video_url != ''
+        env:
+          URL: ${{ inputs.video_url }}
+        run: |
+          mkdir -p input && rm -f input/*
+          case "$URL" in
+            https://youtu.be/*|https://youtube.com/*|https://www.youtube.com/*|https://m.youtube.com/*)
+              pip install -U "yt-dlp[default]"
+              yt-dlp --no-playlist -f "bv*[height<=1080]+ba/b[height<=1080]" \
+                --merge-output-format mp4 -o input/video.mp4 -- "$URL" ;;
+            *)
+              curl -fL --proto '=https' "$URL" -o input/video.mp4 ;;
+          esac
+      - name: Make reels
+        run: |
+          mkdir -p input
+          cat > make_reels.py <<'PYEOF'
+          """Cut videos into 3 vertical reels, ranked by viral potential, using a local LLM (Ollama)."""
+          import json, os, re, subprocess, sys, urllib.request
+          from pathlib import Path
+
+          MODEL = os.getenv("MODEL", "qwen2.5:3b")
+          MIN_S = float(os.getenv("MIN_SECONDS", "15"))
+          MAX_S = float(os.getenv("MAX_SECONDS", "60"))
+          CAPTIONS = os.getenv("CAPTIONS", "true") == "true"
+          WORK, OUT = Path("work"), Path("output")
+
+
+          def run(*cmd):
+              subprocess.run(cmd, check=True)
+
+
+          def probe(path, *args):
+              return subprocess.check_output(
+                  ["ffprobe", "-v", "error", *args, "-of", "csv=p=0", str(path)], text=True).strip()
+
+
+          def duration(path):
+              return float(probe(path, "-show_entries", "format=duration"))
+
+
+          def build_source():
+              """Turn every input clip into 1080x1920 (blurred background) and join them by filename."""
+              clips = sorted(p for p in Path("input").iterdir()
+                             if p.suffix.lower() in {".mp4", ".mov", ".mkv", ".webm", ".m4v"})
+              if not clips:
+                  sys.exit("No videos found. Add files to input/ or pass video_url.")
+              vf = ("[0:v]split[a][b];"
+                    "[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=30:3[bg];"
+                    "[b]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];"
+                    "[bg][fg]overlay=(W-w)/2:(H-h)/2,fps=30,setsar=1,format=yuv420p[v]")
+              names = []
+              for i, clip in enumerate(clips):
+                  has_audio = bool(probe(clip, "-select_streams", "a", "-show_entries", "stream=index"))
+                  silent = [] if has_audio else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+                  out = WORK / f"clip{i:03}.mp4"
+                  run("ffmpeg", "-y", "-v", "error", "-i", str(clip), *silent,
+                      "-filter_complex", vf, "-map", "[v]", "-map", "0:a:0" if has_audio else "1:a",
+                      "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                      "-c:a", "aac", "-ar", "48000", "-ac", "2", "-shortest", str(out))
+                  names.append(f"file '{out.name}'")
+              (WORK / "list.txt").write_text("\n".join(names))
+              source = WORK / "source.mp4"
+              run("ffmpeg", "-y", "-v", "error", "-f", "concat", "-i", str(WORK / "list.txt"),
+                  "-c", "copy", str(source))
+              return source
+
+
+          def transcribe(source):
+              from faster_whisper import WhisperModel
+              model = WhisperModel(os.getenv("WHISPER_MODEL", "small"), device="cpu", compute_type="int8")
+              segments, _ = model.transcribe(str(source), word_timestamps=True, vad_filter=True)
+              return [{"start": s.start, "end": s.end, "text": s.text.strip(),
+                       "words": [(w.start, w.end, w.word.strip()) for w in s.words or []]}
+                      for s in segments]
+
+
+          def make_blocks(segs, total):
+              """Merge short segments so long videos still fit in the LLM's context."""
+              size = max(5.0, total / 100)
+              blocks = []
+              for s in segs:
+                  if blocks and s["end"] - blocks[-1]["start"] <= size:
+                      blocks[-1]["end"] = s["end"]
+                      blocks[-1]["text"] += " " + s["text"]
+                  else:
+                      blocks.append({"start": s["start"], "end": s["end"], "text": s["text"]})
+              return blocks
+
+
+          def ask_llm(blocks):
+              limit = max(80, 14000 // len(blocks))
+              lines = "\n".join(f"{i} [{b['end'] - b['start']:.0f}s] {b['text'][:limit]}"
+                                for i, b in enumerate(blocks))
+              prompt = f"""You are a short-video editor. Below is a transcript, one numbered line per block.
+          Choose 6 different moments most likely to go viral: strong opening line, surprise, emotion,
+          conflict, humour, or a useful tip. Each moment must make sense on its own, run {MIN_S:.0f}-{MAX_S:.0f} seconds
+          (add up the block lengths) and not overlap another. Score each 1-100. Write a truthful hook
+          title of at most 7 words in the transcript's language.
+          Return JSON: {{"parts":[{{"start":0,"end":3,"score":90,"hook":"..."}}]}}
+
+          {lines}"""
+              body = json.dumps({"model": MODEL, "prompt": prompt, "stream": False, "format": "json",
+                                 "options": {"temperature": 0.3, "num_ctx": 8192}}).encode()
+              req = urllib.request.Request("http://127.0.0.1:11434/api/generate", body,
+                                           {"Content-Type": "application/json"})
+              with urllib.request.urlopen(req, timeout=1800) as r:
+                  return json.loads(json.load(r)["response"]).get("parts", [])
+
+
+          def overlaps(a, b):
+              return a["start"] < b["end"] and b["start"] < a["end"]
+
+
+          def choose(candidates, blocks, total):
+              """Validate the LLM's picks, fix their length, rank by score, fill any gaps."""
+              valid = []
+              for c in candidates:
+                  try:
+                      i, j = int(c["start"]), int(c["end"])
+                      score, hook = float(c.get("score", 0)), str(c.get("hook", "")).strip()[:60]
+                  except (KeyError, TypeError, ValueError, AttributeError):
+                      continue
+                  if not (0 <= i <= j < len(blocks)):
+                      continue
+                  start = blocks[i]["start"]
+                  while j + 1 < len(blocks) and blocks[j]["end"] - start < MIN_S:
+                      j += 1
+                  end = min(blocks[j]["end"], start + MAX_S, total)
+                  if end - start >= min(MIN_S, total / 3) * 0.8:
+                      valid.append({"start": start, "end": end, "score": score, "hook": hook})
+              picks = []
+              for c in sorted(valid, key=lambda c: -c["score"]):
+                  if len(picks) < 3 and not any(overlaps(c, p) for p in picks):
+                      picks.append(c)
+              # Fallback: unused stretches of the video, ranked last
+              length = min(MAX_S, max(MIN_S, total / 6), total / 3)
+              t = 0.0
+              while len(picks) < 3 and t + length <= total + 0.01:
+                  c = {"start": t, "end": min(t + length, total), "score": 0, "hook": ""}
+                  hit = [p for p in picks if overlaps(c, p)]
+                  if hit:
+                      t = max(p["end"] for p in hit)
+                  else:
+                      picks.append(c)
+                      t = c["end"]
+              return picks
+
+
+          def stamp(t):
+              cs = round(max(t, 0) * 100)
+              return f"{cs // 360000}:{cs // 6000 % 60:02}:{cs // 100 % 60:02}.{cs % 100:02}"
+
+
+          def write_ass(path, pick, segs):
+              clean = lambda s: re.sub(r"[{}\\\r\n]", " ", s)
+              head = """[Script Info]
+          ScriptType: v4.00+
+          PlayResX: 1080
+          PlayResY: 1920
+          WrapStyle: 0
+
+          [V4+ Styles]
+          Format: Name,Fontname,Fontsize,PrimaryColour,OutlineColour,BackColour,Bold,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding
+          Style: Hook,DejaVu Sans,78,&H0000FFFF,&H00000000,&H00000000,-1,1,6,0,8,80,80,220,1
+          Style: Cap,DejaVu Sans,72,&H00FFFFFF,&H00000000,&H00000000,-1,1,6,0,2,80,80,420,1
+
+          [Events]
+          Format: Layer,Start,End,Style,Text
+          """
+              length = pick["end"] - pick["start"]
+              events = []
+              if pick["hook"]:
+                  events.append(f"Dialogue: 0,{stamp(0)},{stamp(min(4, length))},Hook,{clean(pick['hook'])}")
+              if CAPTIONS:
+                  words = [w for s in segs for w in s["words"]
+                           if pick["start"] <= w[0] < pick["end"]]
+                  for k in range(0, len(words), 4):
+                      group = words[k:k + 4]
+                      events.append(f"Dialogue: 0,{stamp(group[0][0] - pick['start'])},"
+                                    f"{stamp(min(group[-1][1] - pick['start'], length))},Cap,"
+                                    f"{clean(' '.join(w[2] for w in group))}")
+              path.write_text(head + "\n".join(events) + "\n", encoding="utf-8")
+
+
+          def main():
+              WORK.mkdir(exist_ok=True)
+              OUT.mkdir(exist_ok=True)
+              source = build_source()
+              total = duration(source)
+              segs = transcribe(source)
+              blocks = make_blocks(segs, total)
+              candidates = []
+              if blocks:
+                  try:
+                      candidates = ask_llm(blocks)
+                  except Exception as e:
+                      print(f"::warning::LLM failed, using fallback cuts: {e}")
+              picks = choose(candidates, blocks, total)
+              for rank, p in enumerate(picks, 1):
+                  ass = WORK / f"reel{rank}.ass"
+                  write_ass(ass, p, segs)
+                  run("ffmpeg", "-y", "-v", "error", "-ss", f"{p['start']:.2f}", "-i", str(source),
+                      "-t", f"{p['end'] - p['start']:.2f}", "-vf", f"ass={ass.as_posix()}",
+                      "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+                      "-c:a", "aac", "-movflags", "+faststart", str(OUT / f"reel_{rank}.mp4"))
+              (OUT / "ranking.json").write_text(json.dumps(picks, indent=2, ensure_ascii=False), encoding="utf-8")
+              print(json.dumps(picks, indent=2, ensure_ascii=False))
+
+
+          if __name__ == "__main__":
+              main()
+          PYEOF
+          python make_reels.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reels
+          path: output/
