@@ -5,6 +5,9 @@ on:
       url:
         description: Paste the video link
         required: true
+      cookies_b64:
+        description: YouTube cookies as base64 (only if download fails)
+        required: false
 jobs:
   clip:
     runs-on: ubuntu-latest
@@ -17,12 +20,21 @@ jobs:
       - name: Install
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
-          pip install -U "yt-dlp[default]" autoclip-mcp faster-whisper
+          pip install -U autoclip-mcp faster-whisper
+          pip install -U "yt-dlp[default]>=2026.12.6"
+          yt-dlp --version
           curl -fsSL https://ollama.com/install.sh | sh
           nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
           for i in $(seq 60); do curl -fs http://127.0.0.1:11434 && break; sleep 2; done
           curl -fs http://127.0.0.1:11434 || { cat "$RUNNER_TEMP/ollama.log"; exit 1; }
           ollama pull qwen2.5:3b
+      - name: Read cookies from form
+        run: |
+          C=$(jq -r '.inputs.cookies_b64 // empty' "$GITHUB_EVENT_PATH")
+          if [ -n "$C" ]; then
+            echo "::add-mask::$C"
+            printf '%s' "$C" | base64 -d > "$RUNNER_TEMP/cookies.txt"
+          fi
       - name: Cut clips
         env:
           URL: ${{ inputs.url }}
@@ -46,15 +58,16 @@ jobs:
 
           url = os.environ["URL"].strip()
           if not download(url):
-              saved = os.environ.get("YT_COOKIES")
+              form = Path(os.environ["RUNNER_TEMP"]) / "cookies.txt"
+              saved = form.read_text() if form.exists() else os.environ.get("YT_COOKIES")
               if not saved:
-                  raise SystemExit("Download failed. Add the YT_COOKIES secret and run again.")
+                  raise SystemExit("Download failed. Run again and paste cookies in the form.")
               copy = work / "cookies.txt"
               copy.write_text(saved)
               ok = download(url, str(copy))
               copy.unlink()
               if not ok:
-                  raise SystemExit("Still failing. Replace the YT_COOKIES secret.")
+                  raise SystemExit("Still failing. Check the log above; the cookies may have expired.")
 
           start = time.time()
           subprocess.run(["autoclip", "run", str(video), "--provider", "ollama",
