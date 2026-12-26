@@ -15,6 +15,13 @@ on:
           - qwen2.5:3b
           - qwen2.5:1.5b
         default: qwen2.5:3b
+      style:
+        description: "blur = full picture, crop = fill screen"
+        type: choice
+        options:
+          - blur
+          - crop
+        default: blur
       cookies_b64:
         description: YouTube cookies as base64 (only if download fails)
         required: false
@@ -39,6 +46,7 @@ jobs:
       - name: Install
         run: |
           command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
+          sudo apt-get install -y fonts-montserrat || { sudo apt-get update && sudo apt-get install -y fonts-montserrat; } || true
           pip install -U faster-whisper "yt-dlp[default]>=2026.12.6"
           curl -fsSL https://ollama.com/install.sh | sh
           sudo systemctl stop ollama 2>/dev/null || true
@@ -56,6 +64,7 @@ jobs:
         env:
           URL: ${{ inputs.url }}
           COUNT: ${{ inputs.count }}
+          STYLE: ${{ inputs.style }}
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
         run: |
           cat > clip.py <<'PY'
@@ -89,7 +98,7 @@ jobs:
               return ok
 
           log("STEP 1/4: Downloading video")
-          get = ["-f", "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b", "--merge-output-format", "mp4"]
+          get = ["-f", "bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b", "--merge-output-format", "mp4"]
           cookies = False
           if not ytdlp(get):
               cookies = True
@@ -182,23 +191,73 @@ jobs:
               s, ms = divmod(ms, 1000)
               return f"{h:02}:{m:02}:{s:02},{ms:03}"
 
+          def clock(t):
+              cs = int(round(t * 100))
+              h, cs = divmod(cs, 360000)
+              m, cs = divmod(cs, 6000)
+              s, cs = divmod(cs, 100)
+              return f"{h}:{m:02}:{s:02}.{cs:02}"
+
+          def safe(t):
+              return t.replace("\\", "").replace("{", "(").replace("}", ")").replace("\n", " ")
+
+          HEAD = """[Script Info]
+          ScriptType: v4.00+
+          PlayResX: 1080
+          PlayResY: 1920
+          WrapStyle: 0
+
+          [V4+ Styles]
+          Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+          Style: Cap,Montserrat,96,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,7,3,2,80,80,430,1
+          Style: Title,Montserrat,66,&H00000000,&H00000000,&H0000E5FF,&H0000E5FF,-1,0,0,0,100,100,0,0,3,18,0,8,90,90,190,1
+
+          [Events]
+          Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+          """
+
+          STYLE = os.environ.get("STYLE") or "blur"
+          if STYLE == "crop":
+              base = "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920"
+          else:
+              base = ("[0:v]split[a][b];"
+                      "[a]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,"
+                      "boxblur=8,scale=1080:1920,eq=brightness=-0.15[bg];"
+                      "[b]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];"
+                      "[bg][fg]overlay=(W-w)/2:(H-h)/2")
+
           picks.sort(reverse=True)
-          log(f"STEP 4/4: Cutting the best {min(COUNT, len(picks))} clips")
+          log(f"STEP 4/4: Editing the best {min(COUNT, len(picks))} clips")
           for rank, (score, start, end, title) in enumerate(picks[:COUNT], 1):
-              subs = []
+              length = end - start
+              events = []
+              if title:
+                  events.append(f"Dialogue: 1,{clock(0)},{clock(length)},Title,,0,0,0,,{safe(title)}")
               for k, (a, b, t) in enumerate(lines):
                   if k + 1 < len(lines):
                       b = min(b, lines[k + 1][0])
-                  if b > start and a < end:
-                      subs.append(f"{len(subs) + 1}\n{stamp(max(a - start, 0))} --> {stamp(min(b, end) - start)}\n{t}\n")
-              cap = work / f"clip{rank}.srt"
-              cap.write_text("\n".join(subs), encoding="utf-8")
+                  if b <= start or a >= end:
+                      continue
+                  words = safe(t).upper().split()
+                  if not words:
+                      continue
+                  step = (b - a) / len(words)
+                  # Show three words at a time
+                  for i in range(0, len(words), 3):
+                      x = max(a + i * step, start)
+                      z = min(a + min(i + 3, len(words)) * step, end)
+                      if z > x:
+                          text = r"{\fscx85\fscy85\t(0,120,\fscx100\fscy100)}" + " ".join(words[i:i + 3])
+                          events.append(f"Dialogue: 0,{clock(x - start)},{clock(z - start)},Cap,,0,0,0,,{text}")
+              cap = work / f"clip{rank}.ass"
+              cap.write_text(HEAD + "\n".join(events) + "\n", encoding="utf-8")
               name = out / f"{rank:02}_score{score}.mp4"
-              vf = (f"crop='min(iw,ih*9/16)':ih,scale=1080:1920,"
-                    f"subtitles={cap.as_posix()}:force_style='FontSize=14,Bold=1,Outline=2,MarginV=60'")
+              vf = f"{base},setsar=1,subtitles={cap.as_posix()}[v]"
               subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", str(start), "-i", str(video),
-                              "-t", str(end - start), "-vf", vf, "-c:v", "libx264", "-preset", "veryfast",
-                              "-crf", "20", "-c:a", "aac", str(name)], check=True)
+                              "-t", str(length), "-filter_complex", vf, "-map", "[v]", "-map", "0:a?",
+                              "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000",
+                              "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+                              "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(name)], check=True)
               log(f"Ready: {name.name} - {title}")
           log("Done")
           PY
