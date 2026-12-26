@@ -5,6 +5,13 @@ on:
       url:
         description: Paste the video link
         required: true
+      model:
+        description: "flash-lite = fast, flash = smarter"
+        type: choice
+        options:
+          - gemini-3.5-flash-lite
+          - gemini-3.8-flash
+        default: gemini-3.5-flash-lite
       cookies_b64:
         description: YouTube cookies as base64 (only if download fails)
         required: false
@@ -17,17 +24,18 @@ jobs:
         with:
           python-version: "3.11"
       - uses: denoland/setup-deno@v2
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.cache/huggingface
+          key: clip-cache-v1
       - name: Install
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg
+          command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
           pip install -U autoclip-mcp faster-whisper
           pip install -U "yt-dlp[default]>=2026.12.6"
           yt-dlp --version
-          curl -fsSL https://ollama.com/install.sh | sh
-          nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
-          for i in $(seq 60); do curl -fs http://127.0.0.1:11434 && break; sleep 2; done
-          curl -fs http://127.0.0.1:11434 || { cat "$RUNNER_TEMP/ollama.log"; exit 1; }
-          ollama pull qwen2.5:1.5b
       - name: Read cookies from form
         run: |
           C=$(jq -r '.inputs.cookies_b64 // empty' "$GITHUB_EVENT_PATH")
@@ -38,12 +46,13 @@ jobs:
       - name: Cut clips
         env:
           URL: ${{ inputs.url }}
+          MODEL: ${{ inputs.model || 'gemini-3.5-flash-lite' }}
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
-          LLM_READ_TIMEOUT_SEC: "1800"
-          AUTOCLIP_CLIP_JOB_BUDGET_SEC: "14400"
+          AUTOCLIP_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           cat > clip.py <<'PY'
-          import os, subprocess, time
+          import os, subprocess, threading, time
+          from concurrent.futures import ThreadPoolExecutor
           from pathlib import Path
 
           work = Path("jobs") / time.strftime("%Y%m%d-%H%M%S")
@@ -51,15 +60,21 @@ jobs:
           out.mkdir(parents=True)
           video = work / "talk.mp4"
 
+          T0 = time.time()
+
+          def log(msg):
+              m, sec = divmod(int(time.time() - T0), 60)
+              print(f"[{m:02}:{sec:02}] {msg}", flush=True)
+
           def download(url, cookies=None):
-              cmd = ["yt-dlp", "--no-playlist", "-f", "bv*[height<=1080]+ba/b",
-                     "--merge-output-format", "mp4", "-o", str(video),
-                     "--write-subs", "--sub-langs", "en.*", "--convert-subs", "srt"]
+              cmd = ["yt-dlp", "--no-playlist", "-f", "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b",
+                     "--merge-output-format", "mp4", "-o", str(video)]
               if cookies:
                   cmd += ["--cookies", cookies]
               return subprocess.run(cmd + ["--", url]).returncode == 0
 
           url = os.environ["URL"].strip()
+          log("STEP 1/4: Downloading video")
           if not download(url):
               form = Path(os.environ["RUNNER_TEMP"]) / "cookies.txt"
               saved = form.read_text() if form.exists() else os.environ.get("YT_COOKIES")
@@ -82,23 +97,70 @@ jobs:
               sec, ms = divmod(ms, 1000)
               return f"{h:02}:{m:02}:{sec:02},{ms:03}"
 
-          found_srt = sorted(work.glob("talk*.srt"))
-          if found_srt:
+          log("STEP 2/4: Getting subtitles")
+          # Fetch YouTube subtitles separately, so a failure here does not stop the run
+          subs = ["yt-dlp", "--no-playlist", "--skip-download", "--write-subs",
+                  "--write-auto-subs", "--sub-langs", "en,en-orig",
+                  "--convert-subs", "srt", "-o", str(video)]
+          form = Path(os.environ["RUNNER_TEMP"]) / "cookies.txt"
+          saved = form.read_text() if form.exists() else os.environ.get("YT_COOKIES")
+          if saved:
+              copy = work / "cookies.txt"
+              copy.write_text(saved)
+              subs += ["--cookies", str(copy)]
+          subprocess.run(subs + ["--", url])
+          (work / "cookies.txt").unlink(missing_ok=True)
+
+          def clean(path):
+              # Automatic captions repeat each line in the next block
+              blocks, last = [], ""
+              for block in path.read_text(encoding="utf-8").strip().split("\n\n"):
+                  rows = block.splitlines()
+                  if len(rows) < 3:
+                      continue
+                  new = []
+                  for row in (r.strip() for r in rows[2:]):
+                      if row and row != last:
+                          new.append(row)
+                          last = row
+                  if new:
+                      blocks.append(f"{len(blocks) + 1}\n{rows[1]}\n" + " ".join(new) + "\n")
+              path.write_text("\n".join(blocks), encoding="utf-8")
+              return bool(blocks)
+
+          found_srt = sorted(work.glob("talk*.srt"), key=lambda p: p.name != "talk.en.srt")
+          if found_srt and clean(found_srt[0]):
               srt = found_srt[0]
-              print("Using the video's subtitles:", srt.name)
+              print("Using YouTube subtitles:", srt.name, flush=True)
           else:
               srt = work / "talk.srt"
-              model = WhisperModel("small", device="cpu", compute_type="int8")
+              model = WhisperModel("base", device="cpu", compute_type="int8")
               segments, _ = model.transcribe(str(video), vad_filter=True)
+
+              def show(x):
+                  log(f"Heard {x.start:.0f}s-{x.end:.0f}s: {x.text.strip()}")
+                  return x
+
+              log("No YouTube subtitles, transcribing the audio")
+              segments = map(show, segments)
               lines = [f"{i}\n{stamp(x.start)} --> {stamp(x.end)}\n{x.text.strip()}\n"
                        for i, x in enumerate(segments, 1)]
               if not lines:
                   raise SystemExit("No speech found, so there is nothing to clip.")
               srt.write_text("\n".join(lines), encoding="utf-8")
 
+          log("STEP 3/4: AI is picking clips")
+          done = threading.Event()
+
+          def heartbeat():
+              while not done.wait(30):
+                  log("Still picking clips...")
+
+          threading.Thread(target=heartbeat, daemon=True).start()
           start = time.time()
-          subprocess.run(["autoclip", "run", str(video), "--provider", "ollama",
-                          "--model", "qwen2.5:1.5b", "--srt", str(srt), "--json"], check=True)
+          subprocess.run(["autoclip", "run", str(video), "--provider", "gemini",
+                          "--model", os.environ["MODEL"], "--srt", str(srt), "--json"], check=True)
+          done.set()
 
           # Find the clips AutoClip just made
           found = set()
@@ -107,17 +169,25 @@ jobs:
                   if f.stat().st_mtime >= start and f.resolve() != video.resolve():
                       found.add(f.resolve())
 
-          for n, f in enumerate(sorted(found), 1):
-              subprocess.run(["ffmpeg", "-nostdin", "-y", "-i", str(f),
+          def vertical(item):
+              n, f = item
+              log(f"Converting clip {n}")
+              subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(f),
                               "-vf", "crop='min(iw,ih*9/16)':ih,scale=1080:1920",
-                              "-c:v", "libx264", "-crf", "20", "-c:a", "aac",
-                              str(out / f"clip{n}.mp4")], check=True)
+                              "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                              "-c:a", "aac", str(out / f"clip{n}.mp4")], check=True)
+              log(f"Clip {n} ready")
+
+          log(f"STEP 4/4: Converting {len(found)} clips to vertical")
+          # Convert two clips at a time
+          with ThreadPoolExecutor(max_workers=2) as pool:
+              list(pool.map(vertical, enumerate(sorted(found), 1)))
 
           print(f"{len(found)} clips saved in {out}" if found else "No clips found. Check the AutoClip output above.")
           if not found:
               raise SystemExit(1)
           PY
-          python clip.py
+          python -u clip.py
       - uses: actions/upload-artifact@v4
         with:
           name: clips
