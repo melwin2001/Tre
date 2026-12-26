@@ -19,7 +19,9 @@ jobs:
           sudo apt-get update && sudo apt-get install -y ffmpeg
           pip install -U "yt-dlp[default]" autoclip-mcp faster-whisper
           curl -fsSL https://ollama.com/install.sh | sh
-          for i in $(seq 30); do curl -fs localhost:11434 && break; sleep 2; done
+          nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for i in $(seq 60); do curl -fs http://127.0.0.1:11434 && break; sleep 2; done
+          curl -fs http://127.0.0.1:11434 || { cat "$RUNNER_TEMP/ollama.log"; exit 1; }
           ollama pull qwen2.5:3b
       - name: Cut clips
         env:
