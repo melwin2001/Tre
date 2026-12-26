@@ -1,0 +1,82 @@
+name: Clip video
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Paste the video link
+        required: true
+jobs:
+  clip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: denoland/setup-deno@v2
+      - name: Install
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install -U "yt-dlp[default]" autoclip-mcp faster-whisper
+          curl -fsSL https://ollama.com/install.sh | sh
+          for i in $(seq 30); do curl -fs localhost:11434 && break; sleep 2; done
+          ollama pull qwen2.5:3b
+      - name: Cut clips
+        env:
+          URL: ${{ inputs.url }}
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          cat > clip.py <<'PY'
+          import os, subprocess, time
+          from pathlib import Path
+
+          work = Path("jobs") / time.strftime("%Y%m%d-%H%M%S")
+          out = work / "vertical"
+          out.mkdir(parents=True)
+          video = work / "talk.mp4"
+
+          def download(url, cookies=None):
+              cmd = ["yt-dlp", "--no-playlist", "-f", "bv*[height<=1080]+ba/b",
+                     "--merge-output-format", "mp4", "-o", str(video)]
+              if cookies:
+                  cmd += ["--cookies", cookies]
+              return subprocess.run(cmd + ["--", url]).returncode == 0
+
+          url = os.environ["URL"].strip()
+          if not download(url):
+              saved = os.environ.get("YT_COOKIES")
+              if not saved:
+                  raise SystemExit("Download failed. Add the YT_COOKIES secret and run again.")
+              copy = work / "cookies.txt"
+              copy.write_text(saved)
+              ok = download(url, str(copy))
+              copy.unlink()
+              if not ok:
+                  raise SystemExit("Still failing. Replace the YT_COOKIES secret.")
+
+          start = time.time()
+          subprocess.run(["autoclip", "run", str(video), "--provider", "ollama",
+                          "--model", "qwen2.5:3b", "--json"], check=True)
+
+          # Find the clips AutoClip just made
+          found = set()
+          for root in (Path.home(), Path.cwd()):
+              for f in root.rglob("*.mp4"):
+                  if f.stat().st_mtime >= start and f.resolve() != video.resolve():
+                      found.add(f.resolve())
+
+          for n, f in enumerate(sorted(found), 1):
+              subprocess.run(["ffmpeg", "-nostdin", "-y", "-i", str(f),
+                              "-vf", "crop='min(iw,ih*9/16)':ih,scale=1080:1920",
+                              "-c:v", "libx264", "-crf", "20", "-c:a", "aac",
+                              str(out / f"clip{n}.mp4")], check=True)
+
+          print(f"{len(found)} clips saved in {out}" if found else "No clips found. Check the AutoClip output above.")
+          if not found:
+              raise SystemExit(1)
+          PY
+          python clip.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clips
+          path: jobs/*/vertical/*.mp4
