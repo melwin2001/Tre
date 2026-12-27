@@ -5,18 +5,23 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: "Enter YouTube channel URL"
+        description: "YouTube channel URL"
         required: true
         type: string
       max:
-        description: "Maximum new videos to add"
+        description: "Maximum new videos"
         required: true
         default: "100"
         type: string
       min_views:
-        description: "Minimum video views"
+        description: "Minimum views"
         required: true
         default: "1000"
+        type: string
+      pool:
+        description: "Maximum channel videos to scan"
+        required: true
+        default: "500"
         type: string
 
 permissions:
@@ -28,47 +33,187 @@ jobs:
     timeout-minutes: 330
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
 
       - name: Install yt-dlp
         run: |
-          python -m pip install --upgrade pip
-          pip install -U "yt-dlp[default]"
+          sudo apt-get update
+          sudo apt-get install -y jq
+          python -m pip install --upgrade "yt-dlp[default]"
 
-      - name: Run scraper
+      - name: Prepare cookies
         env:
-          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+          COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          if [ -n "$COOKIES" ]; then
+            printf '%s\n' "$COOKIES" > cookies.txt
+            chmod 600 cookies.txt
+            echo "Cookies loaded"
+          else
+            echo "No cookies supplied"
+          fi
+
+      - name: Scan channel and collect videos
+        env:
           CHANNEL: ${{ inputs.channel }}
           MAX_LINKS: ${{ inputs.max }}
           MIN_VIEWS: ${{ inputs.min_views }}
+          POOL: ${{ inputs.pool }}
+        shell: bash
         run: |
+          set -uo pipefail
+
           touch link.txt used_links.txt
 
-          python -u yt_scraper_16x9.py \
-            --channel "$CHANNEL" \
-            -n "$MAX_LINKS" \
-            --pool 500 \
-            --min-views "$MIN_VIEWS" \
-            --aspect 16:9
+          COOKIE_ARGS=()
+          if [ -s cookies.txt ]; then
+            COOKIE_ARGS=(--cookies cookies.txt)
+          fi
 
-      - name: Upload results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: scraper-results
-          path: results.csv
-          if-no-files-found: ignore
+          CHANNEL_URL="${CHANNEL%%\?*}"
+          CHANNEL_URL="${CHANNEL_URL%/}"
+
+          CHANNEL_URL="${CHANNEL_URL%/videos}"
+          CHANNEL_URL="${CHANNEL_URL%/shorts}"
+          CHANNEL_URL="${CHANNEL_URL%/streams}"
+          CHANNEL_URL="${CHANNEL_URL%/featured}"
+
+          CHANNEL_URL="${CHANNEL_URL}/videos"
+
+          echo "Scanning: $CHANNEL_URL"
+
+          yt-dlp \
+            "${COOKIE_ARGS[@]}" \
+            --flat-playlist \
+            --dump-single-json \
+            --ignore-errors \
+            --no-warnings \
+            --playlist-end "$POOL" \
+            --remote-components ejs:github \
+            --js-runtimes node \
+            "$CHANNEL_URL" > channel.json
+
+          if ! jq -e '.entries' channel.json >/dev/null; then
+            echo "Could not retrieve channel videos."
+            exit 1
+          fi
+
+          grep -hEo 'v=[A-Za-z0-9_-]{11}' link.txt used_links.txt \
+            | cut -d= -f2 \
+            | sort -u > existing_ids.txt || true
+
+          jq -r '.entries[]?.id // empty' channel.json \
+            | awk 'length($0)==11' \
+            | awk '!seen[$0]++' > candidates.txt
+
+          echo "Candidates: $(wc -l < candidates.txt)"
+
+          added=0
+          checked=0
+
+          while IFS= read -r ID; do
+
+            [ -z "$ID" ] && continue
+
+            if grep -Fxq "$ID" existing_ids.txt; then
+              echo "Already collected: $ID"
+              continue
+            fi
+
+            if [ "$added" -ge "$MAX_LINKS" ]; then
+              break
+            fi
+
+            URL="https://www.youtube.com/watch?v=$ID"
+
+            echo "Checking $URL"
+
+            JSON=$(yt-dlp \
+              "${COOKIE_ARGS[@]}" \
+              --dump-single-json \
+              --skip-download \
+              --no-playlist \
+              --ignore-errors \
+              --ignore-no-formats-error \
+              --no-warnings \
+              --remote-components ejs:github \
+              --js-runtimes node \
+              "$URL" 2>/dev/null) || {
+                echo "SKIPPED: Metadata unavailable"
+                continue
+              }
+
+            if ! echo "$JSON" | jq -e '.id' >/dev/null 2>&1; then
+              echo "SKIPPED: Invalid metadata"
+              continue
+            fi
+
+            DATA=$(echo "$JSON" | jq -r '
+              (.formats // []
+                | map(select(.width != null and .height != null))
+                | if length > 0 then max_by(.width * .height) else {} end
+              ) as $best
+              | [
+                  (.title // "Unknown"),
+                  (.view_count // 0),
+                  (.live_status // ""),
+                  (if .is_live == true then "true" else "false" end),
+                  (.width // $best.width // 0),
+                  (.height // $best.height // 0)
+                ]
+              | @tsv
+            ')
+
+            IFS=$'\t' read -r TITLE VIEWS LIVE_STATUS IS_LIVE WIDTH HEIGHT <<< "$DATA"
+
+            checked=$((checked + 1))
+
+            if [ "$IS_LIVE" = "true" ] || \
+               [ "$LIVE_STATUS" = "is_live" ] || \
+               [ "$LIVE_STATUS" = "is_upcoming" ] || \
+               [ "$LIVE_STATUS" = "was_live" ] || \
+               [ "$LIVE_STATUS" = "post_live" ]; then
+              echo "SKIPPED: Live video | $TITLE"
+              continue
+            fi
+
+            if [ "$VIEWS" -lt "$MIN_VIEWS" ]; then
+              echo "SKIPPED: Views $VIEWS | $TITLE"
+              continue
+            fi
+
+            if [ "$WIDTH" -eq 0 ] || [ "$HEIGHT" -eq 0 ]; then
+              echo "SKIPPED: Dimensions unavailable | $TITLE"
+              continue
+            fi
+
+            RATIO=$(awk -v w="$WIDTH" -v h="$HEIGHT" \
+              'BEGIN { print w / h }')
+
+            VALID=$(awk -v r="$RATIO" \
+              'BEGIN { d=r-(16/9); if(d<0)d=-d; print (d/(16/9)<=0.03) ? 1 : 0 }')
+
+            if [ "$VALID" -ne 1 ]; then
+              echo "SKIPPED: Not 16:9 (${WIDTH}x${HEIGHT}) | $TITLE"
+              continue
+            fi
+
+            echo "$URL" >> link.txt
+            echo "$ID" >> existing_ids.txt
+
+            added=$((added + 1))
+
+            echo "ADDED [$added]: $TITLE | $VIEWS views | ${WIDTH}x${HEIGHT}"
+
+          done < candidates.txt
+
+          echo ""
+          echo "Finished."
+          echo "Checked: $checked"
+          echo "Added: $added"
+
+          rm -f channel.json candidates.txt existing_ids.txt
 
       - name: Commit new links
         if: always()
@@ -79,7 +224,7 @@ jobs:
           git add link.txt
 
           if ! git diff --staged --quiet; then
-            git commit -m "Add scraped channel links"
+            git commit -m "Add scraped YouTube links"
           fi
 
           git pull --rebase
