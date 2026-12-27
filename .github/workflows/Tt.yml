@@ -7,7 +7,7 @@ on:
         required: true
       min_score:
         description: "Keep clips with a funny score of at least this (0-100)"
-        default: "40"
+        default: "30"
       model:
         description: "7b = best, smaller = faster"
         type: choice
@@ -77,13 +77,26 @@ jobs:
             echo "::add-mask::$C"
             printf '%s' "$C" | base64 -d > "$RUNNER_TEMP/cookies.txt"
           fi
+      - name: Name the saved video after its link
+        id: link
+        env:
+          URL: ${{ inputs.url }}
+        run: echo "id=$(printf '%s' "$URL" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Reuse the saved video
+        id: saved
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            work/talk.mp4
+            work/talk.info.json
+          key: video-${{ steps.link.outputs.id }}
       - name: Join Tailscale
-        if: env.USE_PHONE == 'true'
+        if: env.USE_PHONE == 'true' && steps.saved.outputs.cache-hit != 'true'
         uses: tailscale/github-action@v4
         with:
           authkey: ${{ secrets.TS_AUTHKEY }}
       - name: Route the download through the phone
-        if: env.USE_PHONE == 'true'
+        if: env.USE_PHONE == 'true' && steps.saved.outputs.cache-hit != 'true'
         env:
           PHONE_IP: ${{ secrets.PHONE_IP }}
         run: |
@@ -108,7 +121,8 @@ jobs:
 
           URL = os.environ["URL"].strip()
           MODEL = os.environ.get("MODEL", "qwen2.5:7b")
-          MIN_SCORE = int(os.environ.get("MIN_SCORE") or 40)
+          MIN_SCORE = int(os.environ.get("MIN_SCORE") or 30)
+          MIN_LEN, MAX_LEN = 30, 150  # a joke keeps its full length  # clip length in seconds
           STYLE = os.environ.get("STYLE") or "auto"
           SUBS_MODE = os.environ.get("HAS_SUBS") or "auto"
           work, out = Path("work"), Path("out")
@@ -120,6 +134,8 @@ jobs:
 
           def download(cookies):
               cmd = ["yt-dlp", "--no-playlist", "-o", str(video), "--merge-output-format", "mp4",
+                 "--write-info-json", "--write-comments",
+                 "--extractor-args", "youtube:comment_sort=top;max_comments=200,200,0,0",
                      "-f", "bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b"]
               copy = work / "cookies.txt"
               if cookies:
@@ -130,18 +146,23 @@ jobs:
               return ok
 
           log("STEP 1/5: Downloading")
-          if not download(False) and not (saved and download(True)):
+          cached = video.exists()
+          if cached:
+              log("Using the saved video, no download")
+          elif not download(False) and not (saved and download(True)):
               raise SystemExit("Download failed. Add fresh YouTube cookies.")
 
-          if os.environ.get("USE_PHONE") == "true":
+          if os.environ.get("USE_PHONE") == "true" and not cached:
               subprocess.run(["sudo", "tailscale", "set", "--exit-node="], check=True)  # stop using phone data
           log("STEP 2/5: Transcribing every word")
           from faster_whisper import WhisperModel
-          LANG = "en"
+          LANG = None  # auto-detect
           speech = WhisperModel("large-v3-turbo", device="cpu", compute_type="int8")
           HEAR = dict(word_timestamps=True, vad_filter=True, condition_on_previous_text=False,
                       language=LANG)
           segments, info = speech.transcribe(str(video), **HEAR)
+          HEAR["language"] = info.language
+          log(f"Language: {info.language}")
           words, sents, cur = [], [], []  # sents: (first word index, last word index)
           for seg in segments:
               log(f"{seg.start:.0f}s: {seg.text.strip()}")
@@ -158,6 +179,51 @@ jobs:
 
           def text_of(a, b):
               return " ".join(w[2] for w in words[a:b + 1])
+
+          def length_of(a, b):
+              # Clip length AFTER the long pauses are cut out
+              cut = sum(max(words[k][0] - words[k - 1][1] - 0.35, 0)
+                        for k in range(a + 1, b + 1)
+                        if words[k][0] - words[k - 1][1] > 4)
+              return words[b][1] - words[a][0] - cut + 0.45
+
+          # What real viewers did: replay graph and timestamps typed in comments
+          heat, marks = [], []
+          try:
+              meta = json.loads((work / "talk.info.json").read_text(encoding="utf-8"))
+              heat = [(h["start_time"], h["end_time"], h["value"]) for h in meta.get("heatmap") or []]
+              for com in meta.get("comments") or []:
+                  for h, m, sec in re.findall(r"(?<![\d:])(?:(\d{1,2}):)?(\d{1,2}):([0-5]\d)(?![\d:])", com.get("text") or ""):
+                      t = int(h or 0) * 3600 + int(m) * 60 + int(sec)
+                      if 0 < t < words[-1][1]:
+                          marks.append((t, 1 + (com.get("like_count") or 0)))
+          except Exception as e:
+              log(f"No viewer data: {e}")
+          log(f"Replay graph: {'yes' if heat else 'no'}, comment timestamps: {len(marks)}")
+
+          def viewers(a, b):
+              start, end = words[a][0], words[b][1]
+              replay = comments = 0
+              if heat:
+                  values = sorted(v for _, _, v in heat)
+                  middle, top = values[len(values) // 2], values[-1]
+                  peak = max((v for x, y, v in heat if x < end and y > start), default=0)
+                  replay = round(30 * min(max((peak - middle) / max(top - middle, 0.01), 0), 1))
+              if marks:
+                  comments = min(3 * sum(start - 5 <= t <= end for t, _ in marks), 10)
+              return {"replayed": replay, "comments": comments}
+
+          def grow(i, j):
+              # Add setup BEFORE, so the clip still ends on the punchline
+              while length_of(sents[i][0], sents[j][1]) < MIN_LEN and (i > 0 or j + 1 < len(sents)):
+                  if i > 0:
+                      i -= 1
+                  else:
+                      j += 1
+              # Too long: drop from the start, never the punchline
+              while i < j and length_of(sents[i][0], sents[j][1]) > MAX_LEN:
+                  i += 1
+              return sents[i][0], sents[j][1]
 
           def ask(prompt):
               body = json.dumps({"model": MODEL, "stream": False, "format": "json",
@@ -190,8 +256,8 @@ jobs:
           for n, ids in enumerate(chunks, 1):
               text = "\n".join(text_of(*sents[i]) for i in ids)
               try:
-                  reply = ask("Find every funny moment in this transcript: jokes, punchlines, absurd or awkward "
-                              "moments, comebacks. Include the setup before the punchline. If nothing is funny, "
+                  reply = ask("This is a stand-up comedy transcript. Find every complete bit that gets a big laugh: "
+                              "stories, punchlines, crowd work, comebacks. first is where the setup starts, last is the punchline. If nothing is funny, "
                               "return an empty list. Copy sentences exactly. Reply only with JSON: "
                               '{"clips":[{"first":"first sentence","last":"last sentence","title":"max 6 words",'
                               '"reason":"why it is funny"}]}\n\n' + text)
@@ -201,22 +267,53 @@ jobs:
                       if i is None:
                           continue
                       j = i if j is None or j < i else j
-                      start = words[sents[i][0]][0]
-                      while j + 1 < len(sents) and words[sents[j][1]][1] - start < 12:
-                          j += 1
-                      while j > i and words[sents[j][1]][1] - start > 60:
-                          j -= 1
-                      a, b = sents[i][0], sents[j][1]
-                      while b > a and words[b][1] - start > 60:
-                          b -= 1
+                      a, b = grow(i, j)
                       found.append({"a": a, "b": b, "title": str(c.get("title", "")),
                                     "reason": str(c.get("reason", ""))})
                   log(f"Part {n}/{len(chunks)}: {len(found)} candidates so far")
               except Exception as e:
                   log(f"Part {n}/{len(chunks)} skipped: {e}")
+          # Also test the moments viewers liked, even if the model missed them
+          def best_times(items):
+              chosen = []
+              for t, _ in sorted(items, key=lambda x: -x[1]):
+                  if all(abs(t - u) > 60 for u in chosen):
+                      chosen.append(t)
+              return chosen[:5]
+
+          peaks = [((x + y) / 2, v) for x, y, v in heat if x > 20]  # intros are always replayed
+          for t in best_times(peaks) + best_times(marks):
+              i = min(range(len(sents)), key=lambda k: abs(words[sents[k][0]][0] - t))
+              a, b = grow(i, i)
+              found.append({"a": a, "b": b, "title": "", "reason": "viewers replayed or mentioned it"})
           if not found:
               log("No funny moments found, so no clips were made.")
               raise SystemExit(0)
+
+          def joke_bounds(c):
+              # Read the transcript around the funny moment to find where the joke starts and ends
+              first = next(k for k, (x, y) in enumerate(sents) if x <= c["a"] <= y)
+              last = next(k for k, (x, y) in enumerate(sents) if x <= c["b"] <= y)
+              near = [k for k, (x, y) in enumerate(sents)
+                      if words[y][1] >= words[c["a"]][0] - 120 and words[x][0] <= words[c["b"]][1] + 60]
+              lines = "\n".join(f"{k}: {text_of(*sents[k])}" for k in near)
+              try:
+                  r = ask("This is part of a stand-up show, one numbered sentence per line. The funny moment is in "
+                          f"lines {first} to {last}. Find the WHOLE joke around it. start = the line where the comic "
+                          "begins this topic or story. end = the line of the final punchline or tag, just before a "
+                          'new topic begins. Reply only with JSON: {"start": number, "end": number}\n\n' + lines)
+                  i, j = int(r["start"]), int(r["end"])
+                  if i in near and j in near and i <= j:
+                      # never lose the funny moment itself
+                      first, last = min(i, first), max(j, last)
+              except Exception as e:
+                  log(f"Could not find the joke limits: {e}")
+              c["a"], c["b"] = grow(first, last)
+
+          log(f"Finding where each of {len(found)} jokes begins and ends")
+          for c in found:
+              joke_bounds(c)
+              log(f"Joke runs {words[c['a']][0]:.0f}s to {words[c['b']][1]:.0f}s ({length_of(c['a'], c['b']):.0f}s long)")
 
           log("STEP 4/5: Scoring how funny each moment is")
           PARTS = {"punchline": 35, "surprise": 25, "hook": 15, "setup": 15, "relatable": 10}
@@ -261,13 +358,14 @@ jobs:
 
           for c in found:
               try:
-                  r = ask("You judge clips from a comedy video. First quote the funniest line, then rate five things "
+                  r = ask("You judge clips from a stand-up comedy show. First quote the funniest line, then rate five things "
                           "from 1 to 10. punchline: how big the laugh is. surprise: how unexpected or absurd. "
-                          "hook: would the first sentence stop someone scrolling. setup: how well it makes sense on its own. relatable: how many people would share it. "
+                          "hook: would the first sentence stop someone scrolling. setup: how well it makes sense on its own. relatable: how many people would share it. title: max 6 words. "
                           "Guide: 2 = ordinary talk, 5 = mildly amusing, 7 = clearly funny, 9 = hilarious. "
-                          "Reply only with JSON using these keys: funniest_line, punchline, surprise, hook, setup, relatable."
+                          "Reply only with JSON using these keys: funniest_line, title, punchline, surprise, hook, setup, relatable."
                           "\n\nCLIP:\n" + text_of(c["a"], c["b"]))
                   c["funniest_line"] = str(r.get("funniest_line", ""))
+                  c["title"] = c["title"] or str(r.get("title", ""))
                   c["parts"] = {k: round(min(max(float(r.get(k, 1)), 0), 10) * top / 10) for k, top in PARTS.items()}
               except Exception as e:
                   log(f"Could not score: {e}")
@@ -280,7 +378,9 @@ jobs:
                   heard = {}
               # Words count for half, the audio for the other half
               c["parts"].update(heard)
-              c["score"] = round(text_score * 0.5) + sum(heard.values())
+              seen_by = viewers(c["a"], c["b"])
+              c["parts"].update(seen_by)
+              c["score"] = min(round(text_score * 0.5) + sum(heard.values()) + sum(seen_by.values()), 100)
               log(f"Funny score {c['score']}: {c['title']} {c['parts']}")
           (out / "scores.json").write_text(json.dumps(found, indent=2, ensure_ascii=False), encoding="utf-8")
           picks = []
@@ -398,11 +498,12 @@ jobs:
           for rank, c in enumerate(picks, 1):
               ws = words[c["a"]:c["b"] + 1]
               start = max(ws[0][0] - 0.15, 0)
-              end = ws[-1][1] + 0.3
-              # Jump cuts: remove pauses longer than 0.7 seconds
+              after = words[c["b"] + 1][0] - 0.1 if c["b"] + 1 < len(words) else ws[-1][1] + 3
+              end = max(ws[-1][1] + 0.3, min(ws[-1][1] + 3, after))  # hold for the laugh
+              # Only remove dead air over 4 seconds, so laughs and timing stay
               keep = [[start, ws[0][1]]]
               for a, b, _ in ws[1:]:
-                  if a - keep[-1][1] > 0.7:
+                  if a - keep[-1][1] > 4:
                       keep[-1][1] += 0.2
                       keep.append([a - 0.15, b])
                   else:
@@ -511,7 +612,16 @@ jobs:
           log("Done")
           PY
           python -u clip.py
+      - name: Save the video for next time
+        if: always() && steps.saved.outputs.cache-hit != 'true' && hashFiles('work/talk.mp4') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            work/talk.mp4
+            work/talk.info.json
+          key: video-${{ steps.link.outputs.id }}
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: clips
           path: out/*
