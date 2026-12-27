@@ -1,78 +1,64 @@
-
-name: Get Long YouTube Videos
+name: YouTube 16:9 Scraper
 
 on:
   workflow_dispatch:
     inputs:
-      channel:
-        description: "YouTube channel URL"
-        required: true
-        type: string
+      max:
+        description: "New links per search term / channel"
+        default: "100"
+      min_views:
+        description: "Minimum views"
+        default: "1000"
+      min_likes:
+        description: "Minimum likes"
+        default: "50"
+
+permissions:
+  contents: write
 
 jobs:
-  links:
+  scrape:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 330
     steps:
-      - name: Install yt-dlp
-        run: |
-          python -m pip install --upgrade pip
-          pip install -U "yt-dlp[default]"
+      - uses: actions/checkout@v4
 
-      - name: Prepare YouTube cookies
-        env:
-          COOKIES: ${{ secrets.YT_COOKIES }}
-        run: |
-          set -e
-
-          printf '%s\n' "$COOKIES" > cookies.txt
-
-          chmod 600 cookies.txt
-          test -s cookies.txt
-
-      - name: Collect regular videos above 7 minutes
-        env:
-          CHANNEL: ${{ inputs.channel }}
-        run: |
-          set -e
-
-          base="${CHANNEL%%\?*}"
-          base="${base%/}"
-
-          for t in videos shorts streams featured; do
-            base="${base%/$t}"
-          done
-
-          echo "Channel: $base"
-          echo "Collecting regular videos above 7 minutes..."
-
-          yt-dlp \
-            --cookies cookies.txt \
-            --ignore-errors \
-            --no-warnings \
-            --skip-download \
-            --extractor-args "youtube:player_client=web" \
-            --match-filter "duration > 420 & live_status = 'not_live'" \
-            --print "%(webpage_url)s" \
-            "$base/videos" > links.txt
-
-          sort -u links.txt -o links.txt
-
-          echo "--------------------------------"
-          echo "Total qualifying videos:"
-          wc -l links.txt
-          echo "--------------------------------"
-
-          test -s links.txt
-
-      - name: Delete cookies
-        if: always()
-        run: rm -f cookies.txt
-
-      - name: Upload links
-        uses: actions/upload-artifact@v4
+      - uses: actions/setup-python@v5
         with:
-          name: regular-videos-over-7-minutes
-          path: links.txt
-          if-no-files-found: error
-          retention-days: 7
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install yt-dlp
+        run: pip install -U "yt-dlp[default]"
+
+      - name: Run scraper
+        timeout-minutes: 300
+        env:
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          touch link.txt used_links.txt
+          python -u yt_scraper_16x9.py \
+            -n "${{ inputs.max || '100' }}" \
+            --pool 500 \
+            --min-views "${{ inputs.min_views || '1000' }}" \
+            --min-likes "${{ inputs.min_likes || '50' }}"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scraper-results
+          path: results.csv
+          if-no-files-found: ignore
+
+      - name: Commit link.txt
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add link.txt
+          git diff --staged --quiet || git commit -m "Add scraped links"
+          git pull --rebase
+          git push
