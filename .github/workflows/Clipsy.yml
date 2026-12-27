@@ -5,9 +5,9 @@ on:
       url:
         description: Paste the video link
         required: true
-      count:
-        description: Number of clips
-        default: "3"
+      min_score:
+        description: "Keep clips with a funny score of at least this (0-100)"
+        default: "30"
       model:
         description: "7b = best, smaller = faster"
         type: choice
@@ -17,12 +17,17 @@ on:
           - qwen2.5:1.5b
         default: qwen2.5:7b
       style:
-        description: "auto = follow face if steady, else blur"
+        description: "auto = crop if faces fit, else blur"
         type: choice
         options:
           - auto
           - blur
           - crop
+        default: auto
+      has_subs:
+        description: "Existing subtitles (auto = detect)"
+        type: choice
+        options: [auto, "yes", "no"]
         default: auto
       cookies_b64:
         description: YouTube cookies as base64 (only if download fails)
@@ -33,6 +38,7 @@ jobs:
     timeout-minutes: 120
     env:
       MODEL: ${{ inputs.model || 'qwen2.5:7b' }}
+      USE_PHONE: ${{ secrets.PHONE_IP != '' }}
     steps:
       - uses: actions/setup-python@v5
         with:
@@ -44,17 +50,26 @@ jobs:
             ~/.cache/pip
             ~/.cache/huggingface
             ~/.ollama/models
-          key: clip-v2-${{ env.MODEL }}
+          key: clip-v3-${{ env.MODEL }}
       - name: Install
         run: |
           command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
           sudo apt-get install -y fonts-montserrat || { sudo apt-get update && sudo apt-get install -y fonts-montserrat; } || true
+          sudo apt-get install -y fonts-noto-core || true
+          sudo apt-get install -y tesseract-ocr || { sudo apt-get update && sudo apt-get install -y tesseract-ocr; }
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install transformers
           pip install -U faster-whisper "yt-dlp[default]>=2026.12.6" opencv-python-headless==4.10.0.84
           curl -fsSL https://ollama.com/install.sh | sh
           sudo systemctl stop ollama 2>/dev/null || true
           nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
           for i in $(seq 60); do curl -fs http://127.0.0.1:11434 && break; sleep 2; done
           ollama pull "$MODEL"
+      - name: Start YouTube token provider
+        run: |
+          pip install bgutil-ytdlp-pot-provider==2.0.2
+          docker run --name bgutil-provider -d --init -p 127.0.0.1:4416:4416 brainicism/bgutil-ytdlp-pot-provider:2.0.2-deno
+          for i in $(seq 30); do curl -fs http://127.0.0.1:4416/ping && break; sleep 2; done
       - name: Read cookies from form
         run: |
           C=$(jq -r '.inputs.cookies_b64 // empty' "$GITHUB_EVENT_PATH")
@@ -62,10 +77,23 @@ jobs:
             echo "::add-mask::$C"
             printf '%s' "$C" | base64 -d > "$RUNNER_TEMP/cookies.txt"
           fi
+      - name: Join Tailscale
+        if: env.USE_PHONE == 'true'
+        uses: tailscale/github-action@v4
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+      - name: Route the download through the phone
+        if: env.USE_PHONE == 'true'
+        env:
+          PHONE_IP: ${{ secrets.PHONE_IP }}
+        run: |
+          sudo tailscale set --exit-node="$PHONE_IP"
+          curl -fsS --max-time 30 https://api.ipify.org >/dev/null || { echo "Phone not reachable"; exit 1; }
       - name: Cut clips
         env:
           URL: ${{ inputs.url }}
-          COUNT: ${{ inputs.count }}
+          MIN_SCORE: ${{ inputs.min_score }}
+          HAS_SUBS: ${{ inputs.has_subs }}
           STYLE: ${{ inputs.style }}
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
         run: |
@@ -80,8 +108,10 @@ jobs:
 
           URL = os.environ["URL"].strip()
           MODEL = os.environ.get("MODEL", "qwen2.5:7b")
-          COUNT = int(os.environ.get("COUNT") or 3)
+          MIN_SCORE = int(os.environ.get("MIN_SCORE") or 30)
+          MIN_LEN, MAX_LEN = 30, 60  # clip length in seconds
           STYLE = os.environ.get("STYLE") or "auto"
+          SUBS_MODE = os.environ.get("HAS_SUBS") or "auto"
           work, out = Path("work"), Path("out")
           work.mkdir(exist_ok=True)
           out.mkdir(exist_ok=True)
@@ -104,10 +134,17 @@ jobs:
           if not download(False) and not (saved and download(True)):
               raise SystemExit("Download failed. Add fresh YouTube cookies.")
 
+          if os.environ.get("USE_PHONE") == "true":
+              subprocess.run(["sudo", "tailscale", "set", "--exit-node="], check=True)  # stop using phone data
           log("STEP 2/5: Transcribing every word")
           from faster_whisper import WhisperModel
-          segments, info = WhisperModel("large-v3-turbo", device="cpu", compute_type="int8").transcribe(
-              str(video), word_timestamps=True, vad_filter=True, condition_on_previous_text=False)
+          LANG = None  # auto-detect
+          speech = WhisperModel("large-v3-turbo", device="cpu", compute_type="int8")
+          HEAR = dict(word_timestamps=True, vad_filter=True, condition_on_previous_text=False,
+                      language=LANG)
+          segments, info = speech.transcribe(str(video), **HEAR)
+          HEAR["language"] = info.language
+          log(f"Language: {info.language}")
           words, sents, cur = [], [], []  # sents: (first word index, last word index)
           for seg in segments:
               log(f"{seg.start:.0f}s: {seg.text.strip()}")
@@ -124,6 +161,13 @@ jobs:
 
           def text_of(a, b):
               return " ".join(w[2] for w in words[a:b + 1])
+
+          def length_of(a, b):
+              # Clip length AFTER the long pauses are cut out
+              cut = sum(max(words[k][0] - words[k - 1][1] - 0.35, 0)
+                        for k in range(a + 1, b + 1)
+                        if words[k][0] - words[k - 1][1] > 0.7)
+              return words[b][1] - words[a][0] - cut + 0.45
 
           def ask(prompt):
               body = json.dumps({"model": MODEL, "stream": False, "format": "json",
@@ -156,47 +200,110 @@ jobs:
           for n, ids in enumerate(chunks, 1):
               text = "\n".join(text_of(*sents[i]) for i in ids)
               try:
-                  reply = ask("Find up to 2 moments in this transcript that would work as short videos: a strong "
-                              "opening, a complete idea and a payoff. Copy sentences exactly. Reply only with JSON: "
+                  reply = ask("Find every funny moment in this transcript: jokes, punchlines, absurd or awkward "
+                              "moments, comebacks. Include the setup before the punchline. If nothing is funny, "
+                              "return an empty list. Copy sentences exactly. Reply only with JSON: "
                               '{"clips":[{"first":"first sentence","last":"last sentence","title":"max 6 words",'
-                              '"hook":"one suspense line","reason":"why"}]}\n\n' + text)
-                  for c in reply["clips"][:2]:
+                              '"reason":"why it is funny"}]}\n\n' + text)
+                  for c in reply["clips"][:5]:
                       i = find(str(c.get("first", "")), ids)
                       j = find(str(c.get("last", "")), ids)
                       if i is None:
                           continue
                       j = i if j is None or j < i else j
-                      start = words[sents[i][0]][0]
-                      while j + 1 < len(sents) and words[sents[j][1]][1] - start < 20:
-                          j += 1
-                      while j > i and words[sents[j][1]][1] - start > 60:
-                          j -= 1
+                      # Grow to MIN_LEN, adding setup before and reaction after in turn
+                      back = True
+                      while length_of(sents[i][0], sents[j][1]) < MIN_LEN and (i > 0 or j + 1 < len(sents)):
+                          if i > 0 and (back or j + 1 >= len(sents)):
+                              i -= 1
+                          else:
+                              j += 1
+                          back = not back
                       a, b = sents[i][0], sents[j][1]
-                      while b > a and words[b][1] - start > 60:
+                      while b > a and length_of(a, b) > MAX_LEN:
                           b -= 1
                       found.append({"a": a, "b": b, "title": str(c.get("title", "")),
-                                    "hook": str(c.get("hook", "")), "reason": str(c.get("reason", ""))})
+                                    "reason": str(c.get("reason", ""))})
                   log(f"Part {n}/{len(chunks)}: {len(found)} candidates so far")
               except Exception as e:
                   log(f"Part {n}/{len(chunks)} skipped: {e}")
           if not found:
-              raise SystemExit("No highlights found.")
+              log("No funny moments found, so no clips were made.")
+              raise SystemExit(0)
 
-          log("STEP 4/5: Second review and scoring")
+          log("STEP 4/5: Scoring how funny each moment is")
+          PARTS = {"punchline": 35, "surprise": 25, "hook": 15, "setup": 15, "relatable": 10}
+          # Listen for audience reactions and excited voices
+          import wave
+          import numpy as np
+          from transformers import pipeline
+          ears = pipeline("audio-classification", model="MIT/ast-finetuned-audioset-10-10-0.4593")
+
+          full = work / "full.wav"
+          subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(video), "-vn", "-ac", "1",
+                          "-ar", "16000", str(full)], check=True)
+          with wave.open(str(full)) as f:
+              sound = np.frombuffer(f.readframes(f.getnframes()), dtype=np.int16).astype(np.float32) / 32768
+
+          def loudness(x):
+              n = len(x) // 8000 * 8000
+              if not n:
+                  return np.array([-90.0])
+              return 20 * np.log10(np.sqrt((x[:n].reshape(-1, 8000) ** 2).mean(axis=1)) + 1e-5)
+
+          normal = float(np.median(loudness(sound)))
+
+          def reactions(a, b):
+              # Include 4 seconds after the clip, where the laugh usually lands
+              part = sound[int(words[a][0] * 16000):int((words[b][1] + 4) * 16000)]
+              laugh = crowd = 0.0
+              for i in range(0, len(part), 5 * 16000):
+                  window = part[i:i + 5 * 16000]
+                  if len(window) < 16000:
+                      continue
+                  for r in ears({"raw": window, "sampling_rate": 16000}, top_k=None, function_to_apply="sigmoid"):
+                      name = r["label"].lower()
+                      if any(k in name for k in ("laugh", "giggle", "chuckle", "chortle", "snicker")):
+                          laugh = max(laugh, r["score"])
+                      elif any(k in name for k in ("applause", "cheer", "clapping")):
+                          crowd = max(crowd, r["score"])
+              jump = float(np.percentile(loudness(part), 95)) - normal
+              return {"laughter": round(min(laugh / 0.5, 1) * 30),
+                      "applause": round(min(crowd / 0.5, 1) * 10),
+                      "energy": round(min(max(jump / 12, 0), 1) * 10)}
+
           for c in found:
               try:
-                  r = ask("You are a strict short-video reviewer. Score this clip from 0 to 25 on each of hook, "
-                          "structure, value and trend. Reply only with JSON: "
-                          '{"hook":0,"structure":0,"value":0,"trend":0}\n\n' + text_of(c["a"], c["b"]))
-                  c["score"] = sum(min(max(int(r.get(k, 0)), 0), 25) for k in ("hook", "structure", "value", "trend"))
-              except Exception:
-                  c["score"] = 0
-              log(f"Score {c['score']}: {c['title']}")
+                  r = ask("You judge clips from a comedy video. First quote the funniest line, then rate five things "
+                          "from 1 to 10. punchline: how big the laugh is. surprise: how unexpected or absurd. "
+                          "hook: would the first sentence stop someone scrolling. setup: how well it makes sense on its own. relatable: how many people would share it. "
+                          "Guide: 2 = ordinary talk, 5 = mildly amusing, 7 = clearly funny, 9 = hilarious. "
+                          "Reply only with JSON using these keys: funniest_line, punchline, surprise, hook, setup, relatable."
+                          "\n\nCLIP:\n" + text_of(c["a"], c["b"]))
+                  c["funniest_line"] = str(r.get("funniest_line", ""))
+                  c["parts"] = {k: round(min(max(float(r.get(k, 1)), 0), 10) * top / 10) for k, top in PARTS.items()}
+              except Exception as e:
+                  log(f"Could not score: {e}")
+                  c["parts"] = {}
+              text_score = sum(c["parts"].values())  # out of 100
+              try:
+                  heard = reactions(c["a"], c["b"])
+              except Exception as e:
+                  log(f"Audio check failed: {e}")
+                  heard = {}
+              # Words count for half, the audio for the other half
+              c["parts"].update(heard)
+              c["score"] = round(text_score * 0.5) + sum(heard.values())
+              log(f"Funny score {c['score']}: {c['title']} {c['parts']}")
+          (out / "scores.json").write_text(json.dumps(found, indent=2, ensure_ascii=False), encoding="utf-8")
           picks = []
           for c in sorted(found, key=lambda c: -c["score"]):
-              if all(c["b"] < p["a"] or c["a"] > p["b"] for p in picks):  # no overlapping clips
+              if c["score"] >= MIN_SCORE and all(c["b"] < p["a"] or c["a"] > p["b"] for p in picks):
                   picks.append(c)
-          picks = [p for p in picks if p["score"] >= 50][:COUNT] or picks[:1]
+          if not picks:
+              log(f"Nothing scored {MIN_SCORE} or more, so no clips were made. See scores.json.")
+              raise SystemExit(0)
+          log(f"{len(picks)} clips passed the score of {MIN_SCORE}")
 
           def probe():
               r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
@@ -204,28 +311,75 @@ jobs:
               return [int(x) for x in r.stdout.strip().split(",")[:2]]
           W, H = probe()
 
-          def face_x(start, end):
-              # Returns a steady face position (0 to 1), or None to keep the whole picture
+          def shots(start, end):
+              # For every camera shot: a crop centre (0 to 1) if all faces fit, else None for blur
               import cv2
               finder = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-              cap, xs, total, t = cv2.VideoCapture(str(video)), [], 0, start
+              fit = min(W, H * 9 / 16) / W * 0.95
+              cap = cv2.VideoCapture(str(video))
+              cap.set(cv2.CAP_PROP_POS_MSEC, start * 1000)
+              step = max(int((cap.get(cv2.CAP_PROP_FPS) or 30) / 3), 1)
+              result, boxes, seen, prev, begin, n, t = [], [], 0, None, start, 0, start
+
+              def close(stop):
+                  nonlocal boxes, seen, begin
+                  centre = None
+                  if seen and len(boxes) >= seen * 0.6:
+                      lows = sorted(b[0] for b in boxes)
+                      highs = sorted(b[1] for b in boxes)
+                      lo, hi = lows[len(lows) // 10], highs[len(highs) * 9 // 10]
+                      if hi - lo <= fit:
+                          centre = (lo + hi) / 2
+                  result.append((begin, stop, centre))
+                  boxes, seen, begin = [], 0, stop
+
               while t < end:
-                  cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
+                  t = start + n / (cap.get(cv2.CAP_PROP_FPS) or 30)
                   ok, frame = cap.read()
-                  t += 1.5
                   if not ok:
-                      continue
-                  total += 1
-                  faces = finder.detectMultiScale(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), 1.1, 6, minSize=(60, 60))
-                  if len(faces):
-                      x, y, w, h = max(faces, key=lambda f: f[2] * f[3])
-                      xs.append((x + w / 2) / frame.shape[1])
+                      break
+                  hist = cv2.calcHist([cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)], [0, 1], None, [32, 32], [0, 180, 0, 256])
+                  cv2.normalize(hist, hist)
+                  if prev is not None and t - begin > 0.5 and cv2.compareHist(prev, hist, cv2.HISTCMP_CORREL) < 0.6:
+                      close(t)
+                  prev = hist
+                  if n % step == 0:
+                      seen += 1
+                      faces = finder.detectMultiScale(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), 1.1, 6, minSize=(60, 60))
+                      if len(faces):
+                          width = frame.shape[1]
+                          boxes.append((min(f[0] for f in faces) / width, max(f[0] + f[2] for f in faces) / width))
+                  n += 1
               cap.release()
-              xs.sort()
-              if not total or len(xs) < total * 0.6:
-                  return None
-              lo, hi = xs[len(xs) // 10], xs[len(xs) * 9 // 10]
-              return xs[len(xs) // 2] if hi - lo < 0.15 else None
+              close(end)
+              return result
+
+          def has_subs(ws):
+              # Subtitles exist if the text on screen matches the words being spoken at that moment
+              clean = lambda t: set(re.findall(r"[a-z0-9']{3,}", t.lower()))
+              step = max(len(ws) // 12, 1)
+              checked = hits = 0
+              for a, b, _ in ws[step // 2::step]:
+                  t = (a + b) / 2
+                  said = clean(" ".join(w[2] for w in ws if abs((w[0] + w[1]) / 2 - t) < 1.5))
+                  if len(said) < 2:
+                      continue
+                  seen = set()
+                  # Second pass keeps only very bright pixels, which helps with white captions
+                  white = ",lutyuv=y='if(gt(val,210),0,255)'"
+                  # Also enlarge the lower half, where subtitles usually sit
+                  for extra in ("", white, ",crop=iw:ih/2:0:ih/2,scale=2*iw:-2", ",crop=iw:ih/2:0:ih/2,scale=2*iw:-2" + white):
+                      img = work / "ocr.png"
+                      subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", str(t), "-i", str(video),
+                                      "-frames:v", "1", "-vf", "scale=1280:-2,format=gray" + extra, str(img)])
+                      if img.exists():
+                          r = subprocess.run(["tesseract", str(img), "-", "--psm", "11"], capture_output=True, text=True)
+                          seen |= clean(r.stdout)
+                          img.unlink()
+                  checked += 1
+                  hits += len(said & seen) >= 2
+              log(f"Subtitle check: on-screen text matched speech in {hits} of {checked} frames")
+              return checked > 0 and hits / checked >= 0.25
 
           def clock(t):
               cs = int(round(t * 100))
@@ -245,7 +399,7 @@ jobs:
 
           [V4+ Styles]
           Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-          Style: Cap,Montserrat,92,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,7,3,2,80,80,430,1
+          Style: Cap,Montserrat Black,100,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,7,3,2,80,80,430,1
           Style: Title,Montserrat,62,&H00000000,&H00000000,&H0000E5FF,&H0000E5FF,-1,0,0,0,100,100,0,0,3,18,0,8,90,90,190,1
           Style: Hook,Montserrat,80,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,8,3,8,90,90,430,1
 
@@ -280,24 +434,59 @@ jobs:
               events = []
               if c["title"]:
                   events.append(f"Dialogue: 1,{clock(0)},{clock(length)},Title,,0,0,0,,{safe(c['title'])}")
-              if c["hook"]:
-                  events.append(f"Dialogue: 2,{clock(0)},{clock(min(2.5, length))},Hook,,0,0,0,,{{\\fad(150,200)}}{safe(c['hook'])}")
-              for g in range(0, len(ws), 3):
-                  group = ws[g:g + 3]
+              # Cut the sound first and make captions from exactly what will be heard
+              wav = work / f"clip{rank}.wav"
+              parts = [f"[0:a]atrim=start={a - start:.3f}:end={b - start:.3f},asetpts=PTS-STARTPTS[a{i}]"
+                       for i, (a, b) in enumerate(keep)]
+              parts.append("".join(f"[a{i}]" for i in range(len(keep))) + f"concat=n={len(keep)}:v=0:a=1[a]")
+              subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", str(start), "-t", str(end - start),
+                              "-i", str(video), "-filter_complex", ";".join(parts), "-map", "[a]",
+                              "-ac", "1", "-ar", "16000", str(wav)], check=True)
+              heard, _ = speech.transcribe(str(wav), **HEAR)
+              caps = [(w.start, w.end, w.word.strip()) for s in heard for w in (s.words or [])]
+              # Up to 3 words and about 16 letters per line, so the text stays large
+              groups = []
+              for w in caps:
+                  if groups and len(groups[-1]) < 3 and len(" ".join(x[2] for x in groups[-1] + [w])) <= 16:
+                      groups[-1].append(w)
+                  else:
+                      groups.append([w])
+              for g, group in enumerate(groups):
+                  after = groups[g + 1][0][0] if g + 1 < len(groups) else length
                   for i, (a, b, _) in enumerate(group):
-                      x = new_time(a)
-                      z = new_time(group[i + 1][0]) if i + 1 < len(group) else new_time(b) + 0.1
-                      if g + 3 < len(ws):
-                          z = min(z, new_time(ws[g + 3][0]))
-                      # The word being spoken turns yellow
-                      text = " ".join((r"{\c&H00E5FF&}" if k == i else r"{\c&HFFFFFF&}") + safe(w[2]).upper()
-                                      for k, w in enumerate(group))
+                      x = a
+                      z = group[i + 1][0] if i + 1 < len(group) else b + 0.1
+                      z = min(z, after, length)
+                      # Words appear when spoken: yellow while being said, then white.
+                      # Words not yet spoken are invisible, so the line does not move.
+                      # Shrink long groups so the line always fits the screen
+                      size = min(100, int(900 / max(0.68 * len(" ".join(w[2] for w in group)), 1)))
+                      parts = []
+                      for k, w in enumerate(group):
+                          tag = (r"{\alpha&H00&\c&H00E5FF&}" if k == i else
+                                 r"{\alpha&H00&\c&HFFFFFF&}" if k < i else r"{\alpha&HFF&}")
+                          parts.append(tag + safe(w[2]).upper())
+                      text = rf"{{\fs{size}}}" + " ".join(parts)
                       if z > x:
                           events.append(f"Dialogue: 0,{clock(x)},{clock(z)},Cap,,0,0,0,,{text}")
+                  last = group[-1]
+                  hold = min(last[1] + 0.4, after, length)
+                  if hold > last[1] + 0.1:
+                      white = rf"{{\fs{size}\c&HFFFFFF&}}" + " ".join(safe(w[2]).upper() for w in group)
+                      events.append(f"Dialogue: 0,{clock(last[1] + 0.1)},{clock(hold)},Cap,,0,0,0,,{white}")
+              subbed = has_subs(ws) if SUBS_MODE == "auto" else SUBS_MODE == "yes"
+              if subbed:  # keep only the title, so captions are not doubled
+                  events = [e for e in events if ",Cap,," not in e]
               cap = work / f"clip{rank}.ass"
               cap.write_text(HEAD + "\n".join(events) + "\n", encoding="utf-8")
 
-              fx = face_x(start, end) if STYLE == "auto" else (0.5 if STYLE == "crop" else None)
+              if subbed:
+                  log("Video already has subtitles: not adding captions, keeping the full picture")
+                  layout = [(start, end, None)]
+              elif STYLE == "auto":
+                  layout = shots(start, end)
+              else:
+                  layout = [(start, end, 0.5 if STYLE == "crop" else None)]
               graph, joined = [], ""
               n = len(keep)
               for i, (a, b) in enumerate(keep):
@@ -305,15 +494,22 @@ jobs:
                   graph.append(f"[0:a]atrim=start={a - start:.3f}:end={b - start:.3f},asetpts=PTS-STARTPTS[a{i}]")
                   joined += f"[v{i}][a{i}]"
               graph.append(f"{joined}concat=n={n}:v=1:a=1[vc][ac]")
-              if fx is None:
-                  graph.append("[vc]split[p][q];[p]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,"
-                               "boxblur=8,scale=1080:1920,eq=brightness=-0.15[bg];"
-                               "[q]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];"
-                               "[bg][fg]overlay=(W-w)/2:(H-h)/2[f]")
-              else:
-                  cw = min(W, int(H * 9 / 16)) // 2 * 2
-                  x = int(min(max(fx * W - cw / 2, 0), W - cw))
-                  graph.append(f"[vc]crop={cw}:{H}:{x}:0,scale=1080:1920[f]")
+              cw = min(W, int(H * 9 / 16)) // 2 * 2
+              when, where = [], []
+              for a, b, centre in layout:
+                  na, nb = new_time(a), new_time(b) if b < end else length + 1
+                  if centre is None or nb <= na:
+                      continue
+                  x = int(min(max(centre * W - cw / 2, 0), W - cw))
+                  span = f"gte(t,{na:.3f})*lt(t,{nb:.3f})"
+                  when.append(span)
+                  where.append(f"{span}*{x}")
+              graph.append("[vc]split=3[p][q][r];[p]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,"
+                           "boxblur=8,scale=1080:1920,eq=brightness=-0.15[bg];"
+                           "[q]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];"
+                           "[bg][fg]overlay=(W-w)/2:(H-h)/2[blur]")
+              graph.append(f"[r]crop=w={cw}:h={H}:x='{'+'.join(where) or 0}':y=0,scale=1080:1920[cr]")
+              graph.append(f"[blur][cr]overlay=enable='{'+'.join(when) or 0}'[f]")
               graph.append(f"[f]setsar=1,subtitles={cap.as_posix()}[v]")
               graph.append("[ac]loudnorm=I=-14:TP=-1.5:LRA=11[a]")
               name = out / f"{rank:02}_score{c['score']}.mp4"
@@ -322,13 +518,14 @@ jobs:
                               "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
                               "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(name)], check=True)
               c.update(file=name.name, start=round(start, 1), end=round(end, 1),
-                       framing="blur" if fx is None else "face/crop", pauses_cut=n - 1)
+                       framing=["blur" if s[2] is None else "crop" for s in layout], pauses_cut=n - 1)
               log(f"Ready: {name.name} - {c['title']} ({n - 1} pauses cut)")
           (out / "clips.json").write_text(json.dumps(picks, indent=2, ensure_ascii=False), encoding="utf-8")
           log("Done")
           PY
           python -u clip.py
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: clips
           path: out/*
