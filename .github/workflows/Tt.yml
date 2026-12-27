@@ -210,7 +210,7 @@ jobs:
                   peak = max((v for x, y, v in heat if x < end and y > start), default=0)
                   replay = round(30 * min(max((peak - middle) / max(top - middle, 0.01), 0), 1))
               if marks:
-                  comments = min(3 * sum(start - 5 <= t <= end for t, _ in marks), 10)
+                  comments = int(min(3 * sum(start - 5 <= t <= end for t, _ in marks), 10))
               return {"replayed": replay, "comments": comments}
 
           def grow(i, j):
@@ -315,6 +315,16 @@ jobs:
               joke_bounds(c)
               log(f"Joke runs {words[c['a']][0]:.0f}s to {words[c['b']][1]:.0f}s ({length_of(c['a'], c['b']):.0f}s long)")
 
+          # Skip jokes whose timestamps overlap; keep the one viewers liked most
+          unique = []
+          for c in sorted(found, key=lambda c: -sum(viewers(c["a"], c["b"]).values())):
+              start, end = words[c["a"]][0], words[c["b"]][1]
+              if any(start < words[u["b"]][1] and end > words[u["a"]][0] for u in unique):
+                  log(f"Skipped overlapping joke at {start:.0f}s to {end:.0f}s")
+                  continue
+              unique.append(c)
+          found = sorted(unique, key=lambda c: c["a"])
+
           log("STEP 4/5: Scoring how funny each moment is")
           PARTS = {"punchline": 35, "surprise": 25, "hook": 15, "setup": 15, "relatable": 10}
           # Listen for audience reactions and excited voices
@@ -382,7 +392,7 @@ jobs:
               c["parts"].update(seen_by)
               c["score"] = min(round(text_score * 0.5) + sum(heard.values()) + sum(seen_by.values()), 100)
               log(f"Funny score {c['score']}: {c['title']} {c['parts']}")
-          (out / "scores.json").write_text(json.dumps(found, indent=2, ensure_ascii=False), encoding="utf-8")
+          (out / "scores.json").write_text(json.dumps(found, indent=2, ensure_ascii=False, default=float), encoding="utf-8")
           picks = []
           for c in sorted(found, key=lambda c: -c["score"]):
               if c["score"] >= MIN_SCORE and all(c["b"] < p["a"] or c["a"] > p["b"] for p in picks):
@@ -608,7 +618,7 @@ jobs:
               c.update(file=name.name, start=round(start, 1), end=round(end, 1),
                        framing=["blur" if s[2] is None else "crop" for s in layout], pauses_cut=n - 1)
               log(f"Ready: {name.name} - {c['title']} ({n - 1} pauses cut)")
-          (out / "clips.json").write_text(json.dumps(picks, indent=2, ensure_ascii=False), encoding="utf-8")
+          (out / "clips.json").write_text(json.dumps(picks, indent=2, ensure_ascii=False, default=float), encoding="utf-8")
           log("Done")
           PY
           python -u clip.py
