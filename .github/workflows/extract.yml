@@ -15,9 +15,10 @@ jobs:
 
     steps:
       - name: Install yt-dlp
-        run: pip install -U "yt-dlp[default]"
+        run: |
+          python -m pip install -U "yt-dlp[default]"
 
-      - name: Extract regular videos above 7 minutes
+      - name: Extract regular videos
         env:
           CHANNEL: ${{ inputs.channel }}
         run: |
@@ -31,6 +32,7 @@ jobs:
           done
 
           yt-dlp \
+            --extractor-args "youtube:player_client=android" \
             --ignore-errors \
             --no-warnings \
             --match-filter "duration > 420" \
@@ -44,7 +46,8 @@ jobs:
 
           test -s links.txt
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload links
+        uses: actions/upload-artifact@v4
         with:
           name: regular-videos-over-7-minutes
           path: links.txt
