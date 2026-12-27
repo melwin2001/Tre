@@ -5,12 +5,12 @@ on:
       url:
         description: Video link
         required: true
-        default: "https://www.youtube.com/watch?v=ouVbWIvJcgs"
+        default: "https://youtu.be/PsWHpo8tbMc?si=N7DCxVOc3skzGBYp"
       style:
-        description: "crop = fill screen, blur = keep whole picture"
+        description: "track = follow face, crop = centre, blur = whole picture"
         type: choice
-        options: [crop, blur]
-        default: crop
+        options: [track, crop, blur]
+        default: track
       cookies_b64:
         description: YouTube cookies as base64 (only if download fails)
         required: false
@@ -28,7 +28,7 @@ jobs:
       - name: Install
         run: |
           command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
-          pip install -U "yt-dlp[default]>=2026.12.6"
+          pip install -U "yt-dlp[default]>=2026.12.6" opencv-python-headless==4.10.0.84
       - name: Start YouTube token provider
         run: |
           pip install bgutil-ytdlp-pot-provider==2.0.2
@@ -100,6 +100,79 @@ jobs:
         env:
           STYLE: ${{ inputs.style }}
         run: |
+          if [ "$STYLE" = "track" ]; then
+          cat > track.py <<'PY'
+          import subprocess, cv2
+          SRC = "work/talk.mp4"
+          front = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+          side = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_profileface.xml")
+
+          def face_x(frame):
+              # Centre of the biggest face in pixels, or None
+              k = 640 / frame.shape[1]
+              g = cv2.cvtColor(cv2.resize(frame, None, fx=k, fy=k), cv2.COLOR_BGR2GRAY)
+              f = front.detectMultiScale(g, 1.1, 6, minSize=(30, 30))
+              if not len(f):
+                  f = side.detectMultiScale(g, 1.1, 6, minSize=(30, 30))
+              if not len(f):
+                  return None
+              x, y, w, h = max(f, key=lambda b: b[2] * b[3])
+              return (x + w / 2) / k
+
+          # Pass 1: find the face and the camera cuts
+          cap = cv2.VideoCapture(SRC)
+          fps = cap.get(cv2.CAP_PROP_FPS) or 30
+          W, H = int(cap.get(3)), int(cap.get(4))
+          cw = min(W, int(H * 9 / 16)) // 2 * 2
+          shots, prev, n = [[]], None, 0
+          while True:
+              ok, frame = cap.read()
+              if not ok:
+                  break
+              small = cv2.cvtColor(cv2.resize(frame, (160, 90)), cv2.COLOR_BGR2HSV)
+              hist = cv2.calcHist([small], [0, 1], None, [32, 32], [0, 180, 0, 256])
+              cv2.normalize(hist, hist)
+              if prev is not None and len(shots[-1]) > fps / 2 and cv2.compareHist(prev, hist, cv2.HISTCMP_CORREL) < 0.6:
+                  shots.append([])
+              prev = hist
+              shots[-1].append(face_x(frame) if n % 5 == 0 else None)
+              n += 1
+          cap.release()
+
+          # Smooth camera: stay still for small moves, glide for big ones, jump on cuts
+          path = []
+          for shot in shots:
+              target = next((x for x in shot if x is not None), W / 2)
+              cam, goal = target, target
+              for x in shot:
+                  if x is not None:
+                      target = x
+                  if abs(target - goal) > cw * 0.15:
+                      goal = target
+                  cam += (goal - cam) * 0.08
+                  path.append(int(min(max(cam - cw / 2, 0), W - cw)))
+          print(f"{n} frames, {len(shots)} shots")
+
+          # Pass 2: crop each frame and add the original sound
+          enc = subprocess.Popen(
+              ["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24",
+               "-s", f"{cw}x{H}", "-r", str(fps), "-i", "-", "-i", SRC, "-map", "0:v", "-map", "1:a?",
+               "-vf", "scale=1080:1920,setsar=1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+               "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest",
+               "-movflags", "+faststart", "vertical.mp4"], stdin=subprocess.PIPE)
+          cap = cv2.VideoCapture(SRC)
+          for x in path:
+              ok, frame = cap.read()
+              if not ok:
+                  break
+              enc.stdin.write(frame[:, x:x + cw].tobytes())
+          enc.stdin.close()
+          if enc.wait():
+              raise SystemExit("Encoding failed")
+          PY
+          python -u track.py
+          exit 0
+          fi
           if [ "$STYLE" = "blur" ]; then
             VF="split[a][b];[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=20[bg];[b]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1"
           else
