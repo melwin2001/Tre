@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: "YouTube channel URL (e.g. https://www.youtube.com/@MrBeast)"
+        description: "YouTube channel URL"
         required: true
         type: string
 
@@ -24,7 +24,7 @@ jobs:
           COOKIES: ${{ secrets.YT_COOKIES }}
         run: |
           set -e
-          printf '%s' "$COOKIES" | base64 -d > cookies.txt
+          printf '%s\n' "$COOKIES" > cookies.txt
           chmod 600 cookies.txt
           test -s cookies.txt
 
@@ -42,7 +42,7 @@ jobs:
           done
 
           echo "Channel: $base"
-          echo "Collecting regular videos..."
+          echo "Collecting regular videos above 7 minutes..."
 
           yt-dlp \
             --cookies cookies.txt \
