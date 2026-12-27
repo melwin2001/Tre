@@ -75,15 +75,16 @@ jobs:
           if [ -f work/talk.mp4 ]; then echo "Using the saved video"; exit 0; fi
           get() {
             yt-dlp --no-playlist "$@" -o work/talk.mp4 --merge-output-format mp4 \
-              --write-info-json --write-comments \
-              --extractor-args "youtube:comment_sort=top;max_comments=200,200,0,0" \
+              --write-info-json \
               -f "bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b" -- "$URL"
           }
-          get && exit 0
+          COM=(--write-comments --extractor-args "youtube:comment_sort=top;max_comments=200,200,0,0")
+          get "${COM[@]}" && exit 0
+          get && exit 0   # comments blocked: download without them
           C="$RUNNER_TEMP/cookies.txt"
           [ -f "$C" ] || { [ -n "$YT_COOKIES" ] && printf '%s' "$YT_COOKIES" > "$C"; }
           [ -f "$C" ] || { echo "Download failed. Add fresh YouTube cookies."; exit 1; }
-          get --cookies "$C"
+          get --cookies "$C" "${COM[@]}" || get --cookies "$C"
       - name: Stop using phone data
         if: env.USE_PHONE == 'true' && steps.saved.outputs.cache-hit != 'true'
         run: sudo tailscale set --exit-node=
