@@ -24,7 +24,9 @@ jobs:
           COOKIES: ${{ secrets.YT_COOKIES }}
         run: |
           set -e
+
           printf '%s\n' "$COOKIES" > cookies.txt
+
           chmod 600 cookies.txt
           test -s cookies.txt
 
@@ -48,6 +50,8 @@ jobs:
             --cookies cookies.txt \
             --ignore-errors \
             --no-warnings \
+            --skip-download \
+            --extractor-args "youtube:player_client=web" \
             --match-filter "duration > 420 & live_status = 'not_live'" \
             --print "%(webpage_url)s" \
             "$base/videos" > links.txt
