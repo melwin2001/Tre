@@ -5,9 +5,9 @@ on:
       url:
         description: Paste the video link
         required: true
-      count:
-        description: Number of clips
-        default: "3"
+      min_score:
+        description: "Keep clips with a funny score of at least this (0-100)"
+        default: "60"
       model:
         description: "7b = best, smaller = faster"
         type: choice
@@ -66,7 +66,7 @@ jobs:
       - name: Cut clips
         env:
           URL: ${{ inputs.url }}
-          COUNT: ${{ inputs.count }}
+          MIN_SCORE: ${{ inputs.min_score }}
           STYLE: ${{ inputs.style }}
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
         run: |
@@ -81,7 +81,7 @@ jobs:
 
           URL = os.environ["URL"].strip()
           MODEL = os.environ.get("MODEL", "qwen2.5:7b")
-          COUNT = int(os.environ.get("COUNT") or 3)
+          MIN_SCORE = int(os.environ.get("MIN_SCORE") or 60)
           STYLE = os.environ.get("STYLE") or "auto"
           work, out = Path("work"), Path("out")
           work.mkdir(exist_ok=True)
@@ -160,18 +160,19 @@ jobs:
           for n, ids in enumerate(chunks, 1):
               text = "\n".join(text_of(*sents[i]) for i in ids)
               try:
-                  reply = ask("Find up to 2 moments in this transcript that would work as short videos: a strong "
-                              "opening, a complete idea and a payoff. Copy sentences exactly. Reply only with JSON: "
+                  reply = ask("Find every funny moment in this transcript: jokes, punchlines, absurd or awkward "
+                              "moments, comebacks. Include the setup before the punchline. If nothing is funny, "
+                              "return an empty list. Copy sentences exactly. Reply only with JSON: "
                               '{"clips":[{"first":"first sentence","last":"last sentence","title":"max 6 words",'
-                              '"hook":"one suspense line","reason":"why"}]}\n\n' + text)
-                  for c in reply["clips"][:2]:
+                              '"reason":"why it is funny"}]}\n\n' + text)
+                  for c in reply["clips"][:5]:
                       i = find(str(c.get("first", "")), ids)
                       j = find(str(c.get("last", "")), ids)
                       if i is None:
                           continue
                       j = i if j is None or j < i else j
                       start = words[sents[i][0]][0]
-                      while j + 1 < len(sents) and words[sents[j][1]][1] - start < 20:
+                      while j + 1 < len(sents) and words[sents[j][1]][1] - start < 12:
                           j += 1
                       while j > i and words[sents[j][1]][1] - start > 60:
                           j -= 1
@@ -179,28 +180,37 @@ jobs:
                       while b > a and words[b][1] - start > 60:
                           b -= 1
                       found.append({"a": a, "b": b, "title": str(c.get("title", "")),
-                                    "hook": str(c.get("hook", "")), "reason": str(c.get("reason", ""))})
+                                    "reason": str(c.get("reason", ""))})
                   log(f"Part {n}/{len(chunks)}: {len(found)} candidates so far")
               except Exception as e:
                   log(f"Part {n}/{len(chunks)} skipped: {e}")
           if not found:
-              raise SystemExit("No highlights found.")
+              log("No funny moments found, so no clips were made.")
+              raise SystemExit(0)
 
-          log("STEP 4/5: Second review and scoring")
+          log("STEP 4/5: Scoring how funny each moment is")
+          PARTS = {"punchline": 40, "surprise": 25, "setup": 20, "relatable": 15}
           for c in found:
               try:
-                  r = ask("You are a strict short-video reviewer. Score this clip from 0 to 25 on each of hook, "
-                          "structure, value and trend. Reply only with JSON: "
-                          '{"hook":0,"structure":0,"value":0,"trend":0}\n\n' + text_of(c["a"], c["b"]))
-                  c["score"] = sum(min(max(int(r.get(k, 0)), 0), 25) for k in ("hook", "structure", "value", "trend"))
-              except Exception:
-                  c["score"] = 0
-              log(f"Score {c['score']}: {c['title']}")
+                  r = ask("You are a tough comedy judge. Most talk is not funny and should score low. Score this clip: "
+                          "punchline 0-40 (is there a real laugh line), surprise 0-25 (unexpected or absurd), "
+                          "setup 0-20 (understandable on its own), relatable 0-15. Reply only with JSON: "
+                          '{"punchline":0,"surprise":0,"setup":0,"relatable":0}\n\n' + text_of(c["a"], c["b"]))
+                  c["parts"] = {k: min(max(int(r.get(k, 0)), 0), top) for k, top in PARTS.items()}
+              except Exception as e:
+                  log(f"Could not score: {e}")
+                  c["parts"] = {}
+              c["score"] = sum(c["parts"].values())
+              log(f"Funny score {c['score']}: {c['title']}")
+          (out / "scores.json").write_text(json.dumps(found, indent=2, ensure_ascii=False), encoding="utf-8")
           picks = []
           for c in sorted(found, key=lambda c: -c["score"]):
-              if all(c["b"] < p["a"] or c["a"] > p["b"] for p in picks):  # no overlapping clips
+              if c["score"] >= MIN_SCORE and all(c["b"] < p["a"] or c["a"] > p["b"] for p in picks):
                   picks.append(c)
-          picks = [p for p in picks if p["score"] >= 50][:COUNT] or picks[:1]
+          if not picks:
+              log(f"Nothing scored {MIN_SCORE} or more, so no clips were made. See scores.json.")
+              raise SystemExit(0)
+          log(f"{len(picks)} clips passed the score of {MIN_SCORE}")
 
           def probe():
               r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
