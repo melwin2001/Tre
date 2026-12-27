@@ -1,17 +1,28 @@
-name: YouTube 16:9 Scraper
+
+name: YouTube Channel 16:9 Scraper
 
 on:
   workflow_dispatch:
     inputs:
+      channel:
+        description: "YouTube channel URL"
+        required: true
+        type: string
       max:
-        description: "New links per search term / channel"
+        description: "Maximum new links"
+        required: true
         default: "100"
+        type: string
       min_views:
         description: "Minimum views"
+        required: true
         default: "1000"
+        type: string
       min_likes:
         description: "Minimum likes"
+        required: true
         default: "50"
+        type: string
 
 permissions:
   contents: write
@@ -20,6 +31,7 @@ jobs:
   scrape:
     runs-on: ubuntu-latest
     timeout-minutes: 330
+
     steps:
       - uses: actions/checkout@v4
 
@@ -27,38 +39,120 @@ jobs:
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
       - name: Install yt-dlp
         run: pip install -U "yt-dlp[default]"
 
-      - name: Run scraper
-        timeout-minutes: 300
+      - name: Prepare cookies
         env:
-          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+          COOKIES: ${{ secrets.YT_COOKIES }}
         run: |
-          touch link.txt used_links.txt
-          python -u yt_scraper_16x9.py \
-            -n "${{ inputs.max || '100' }}" \
-            --pool 500 \
-            --min-views "${{ inputs.min_views || '1000' }}" \
-            --min-likes "${{ inputs.min_likes || '50' }}"
+          if [ -n "$COOKIES" ]; then
+            printf '%s\n' "$COOKIES" > cookies.txt
+            chmod 600 cookies.txt
+          fi
 
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: scraper-results
-          path: results.csv
-          if-no-files-found: ignore
+      - name: Scrape channel
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          MAX_LINKS: ${{ inputs.max }}
+          MIN_VIEWS: ${{ inputs.min_views }}
+          MIN_LIKES: ${{ inputs.min_likes }}
+        run: |
+          set -e
 
-      - name: Commit link.txt
+          touch link.txt
+
+          CHANNEL="${CHANNEL%/}"
+
+          case "$CHANNEL" in
+            */videos) ;;
+            */shorts) CHANNEL="${CHANNEL%/shorts}" ;;
+            */streams) CHANNEL="${CHANNEL%/streams}" ;;
+          esac
+
+          CHANNEL="${CHANNEL%/}/videos"
+
+          echo "Scanning: $CHANNEL"
+
+          COOKIE_ARG=""
+          if [ -s cookies.txt ]; then
+            COOKIE_ARG="--cookies cookies.txt"
+          fi
+
+          yt-dlp \
+            --flat-playlist \
+            --playlist-end 500 \
+            --print "%(id)s" \
+            "$CHANNEL" > video_ids.txt || true
+
+          COUNT=0
+
+          while IFS= read -r ID; do
+            [ -z "$ID" ] && continue
+
+            [ "$COUNT" -ge "$MAX_LINKS" ] && break
+
+            URL="https://www.youtube.com/watch?v=$ID"
+
+            if grep -q "$ID" link.txt; then
+              continue
+            fi
+
+            echo "Checking $URL"
+
+            if [ -s cookies.txt ]; then
+              INFO=$(yt-dlp --cookies cookies.txt \
+                --skip-download --no-warnings \
+                --print "%(duration)s|%(view_count)s|%(like_count)s|%(width)s|%(height)s|%(live_status)s|%(title)s" \
+                "$URL" 2>/dev/null || true)
+            else
+              INFO=$(yt-dlp \
+                --skip-download --no-warnings \
+                --print "%(duration)s|%(view_count)s|%(like_count)s|%(width)s|%(height)s|%(live_status)s|%(title)s" \
+                "$URL" 2>/dev/null || true)
+            fi
+
+            [ -z "$INFO" ] && continue
+
+            IFS='|' read -r DURATION VIEWS LIKES WIDTH HEIGHT LIVE TITLE <<< "$INFO"
+
+            [[ "$DURATION" =~ ^[0-9]+$ ]] || continue
+            [[ "$VIEWS" =~ ^[0-9]+$ ]] || continue
+            [[ "$LIKES" =~ ^[0-9]+$ ]] || continue
+            [[ "$WIDTH" =~ ^[0-9]+$ ]] || continue
+            [[ "$HEIGHT" =~ ^[0-9]+$ ]] || continue
+
+            [ "$DURATION" -gt 420 ] || continue
+            [ "$VIEWS" -ge "$MIN_VIEWS" ] || continue
+            [ "$LIKES" -ge "$MIN_LIKES" ] || continue
+            [ "$LIVE" = "not_live" ] || continue
+
+            # 16:9 tolerance of approximately 3%
+            awk -v w="$WIDTH" -v h="$HEIGHT" \
+              'BEGIN {
+                r=w/h;
+                exit !(r >= 1.724 && r <= 1.831)
+              }' || continue
+
+            echo "$URL" >> link.txt
+            COUNT=$((COUNT + 1))
+
+            echo "ADDED: $TITLE"
+
+            sleep 3
+
+          done < video_ids.txt
+
+          echo "Finished. Added $COUNT videos."
+
+      - name: Commit links
         if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+
           git add link.txt
-          git diff --staged --quiet || git commit -m "Add scraped links"
+          git diff --staged --quiet || git commit -m "Add channel videos"
+
           git pull --rebase
           git push
