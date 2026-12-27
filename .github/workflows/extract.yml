@@ -1,25 +1,11 @@
 
-name: YouTube Channel Scraper
+name: YouTube Multi-Channel Scraper
 
 on:
   workflow_dispatch:
     inputs:
-      channel:
-        description: "YouTube channel URL"
-        required: true
-        type: string
-      max:
-        description: "Maximum new videos"
-        required: true
-        default: "100"
-        type: string
-      min_views:
-        description: "Minimum views"
-        required: true
-        default: "1000"
-        type: string
       pool:
-        description: "Maximum channel videos to scan"
+        description: "Maximum videos to scan per channel"
         required: true
         default: "500"
         type: string
@@ -33,13 +19,16 @@ jobs:
     timeout-minutes: 330
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
 
       - name: Install yt-dlp
         run: |
-          sudo apt-get update
-          sudo apt-get install -y jq
           python -m pip install --upgrade "yt-dlp[default]"
 
       - name: Prepare cookies
@@ -50,182 +39,403 @@ jobs:
             printf '%s\n' "$COOKIES" > cookies.txt
             chmod 600 cookies.txt
             echo "Cookies loaded"
-          else
-            echo "No cookies supplied"
           fi
 
-      - name: Scan channel and collect videos
+      - name: Scrape all channels
         env:
-          CHANNEL: ${{ inputs.channel }}
-          MAX_LINKS: ${{ inputs.max }}
-          MIN_VIEWS: ${{ inputs.min_views }}
           POOL: ${{ inputs.pool }}
         shell: bash
         run: |
-          set -uo pipefail
+          ruby <<'RUBY'
+          require 'csv'
+          require 'json'
+          require 'open3'
+          require 'time'
 
-          touch link.txt used_links.txt
+          INPUT = 'clink.csv'
+          OUTPUT = 'videos.csv'
+          LOG = 'channel_log.csv'
 
-          COOKIE_ARGS=()
-          if [ -s cookies.txt ]; then
-            COOKIE_ARGS=(--cookies cookies.txt)
-          fi
+          MIN_VIEWS = 10_000
+          MIN_LIKES = 200
+          MIN_HEIGHT = 720
+          POOL = (ENV['POOL'] || '500').to_i
+          LOG_INTERVAL = 10
 
-          CHANNEL_URL="${CHANNEL%%\?*}"
-          CHANNEL_URL="${CHANNEL_URL%/}"
+          COOKIE_ARGS = File.exist?('cookies.txt') ?
+            ['--cookies', 'cookies.txt'] : []
 
-          CHANNEL_URL="${CHANNEL_URL%/videos}"
-          CHANNEL_URL="${CHANNEL_URL%/shorts}"
-          CHANNEL_URL="${CHANNEL_URL%/streams}"
-          CHANNEL_URL="${CHANNEL_URL%/featured}"
+          BASE_ARGS = [
+            'yt-dlp',
+            '--no-warnings',
+            '--quiet',
+            '--ignore-errors',
+            '--remote-components', 'ejs:github',
+            '--js-runtimes', 'node'
+          ]
 
-          CHANNEL_URL="${CHANNEL_URL}/videos"
+          OUTPUT_HEADERS = [
+            'Channel ID',
+            'Channel Name',
+            'Channel URL',
+            'Country',
+            'Category',
+            'Subscribers',
+            'Channel Description',
+            'Video Title',
+            'Video ID',
+            'Video URL',
+            'Views',
+            'Likes',
+            'Width',
+            'Height',
+            'Resolution'
+          ]
 
-          echo "Scanning: $CHANNEL_URL"
+          LOG_HEADERS = [
+            'Channel URL',
+            'Channel Name',
+            'Status',
+            'Videos Added',
+            'Date',
+            'Error'
+          ]
 
-          yt-dlp \
-            "${COOKIE_ARGS[@]}" \
-            --flat-playlist \
-            --dump-single-json \
-            --ignore-errors \
-            --no-warnings \
-            --playlist-end "$POOL" \
-            --remote-components ejs:github \
-            --js-runtimes node \
-            "$CHANNEL_URL" > channel.json
+          abort "ERROR: #{INPUT} not found" unless File.exist?(INPUT)
 
-          if ! jq -e '.entries' channel.json >/dev/null; then
-            echo "Could not retrieve channel videos."
-            exit 1
-          fi
+          unless File.exist?(OUTPUT) && File.size(OUTPUT) > 0
+            CSV.open(OUTPUT, 'w') { |f| f << OUTPUT_HEADERS }
+          end
 
-          grep -hEo 'v=[A-Za-z0-9_-]{11}' link.txt used_links.txt \
-            | cut -d= -f2 \
-            | sort -u > existing_ids.txt || true
+          unless File.exist?(LOG) && File.size(LOG) > 0
+            CSV.open(LOG, 'w') { |f| f << LOG_HEADERS }
+          end
 
-          jq -r '.entries[]?.id // empty' channel.json \
-            | awk 'length($0)==11' \
-            | awk '!seen[$0]++' > candidates.txt
+          # Previously completed channels
+          completed = {}
 
-          echo "Candidates: $(wc -l < candidates.txt)"
+          CSV.foreach(LOG, headers: true) do |row|
+            if row['Status'] == 'COMPLETED'
+              completed[row['Channel URL']] = true
+            end
+          end
 
-          added=0
-          checked=0
+          # Existing video IDs
+          existing_videos = {}
 
-          while IFS= read -r ID; do
+          CSV.foreach(OUTPUT, headers: true) do |row|
+            id = row['Video ID']
+            existing_videos[id] = true if id && !id.empty?
+          end
 
-            [ -z "$ID" ] && continue
+          def log_channel(url, name, status, count, error = '')
+            CSV.open(LOG, 'a') do |f|
+              f << [
+                url,
+                name,
+                status,
+                count,
+                Time.now.utc.iso8601,
+                error
+              ]
+            end
+          end
 
-            if grep -Fxq "$ID" existing_ids.txt; then
-              echo "Already collected: $ID"
-              continue
-            fi
+          def yt_dlp(args)
+            Open3.capture3(
+              *(BASE_ARGS + COOKIE_ARGS + args)
+            )
+          end
 
-            if [ "$added" -ge "$MAX_LINKS" ]; then
-              break
-            fi
+          def get_dimensions(info)
+            formats = info['formats'] || []
 
-            URL="https://www.youtube.com/watch?v=$ID"
+            candidates = formats.select do |f|
+              f['width'].to_i > 0 &&
+              f['height'].to_i > 0
+            end
 
-            echo "Checking $URL"
+            if info['width'] && info['height']
+              candidates << info
+            end
 
-            JSON=$(yt-dlp \
-              "${COOKIE_ARGS[@]}" \
-              --dump-single-json \
-              --skip-download \
-              --no-playlist \
-              --ignore-errors \
-              --ignore-no-formats-error \
-              --no-warnings \
-              --remote-components ejs:github \
-              --js-runtimes node \
-              "$URL" 2>/dev/null) || {
-                echo "SKIPPED: Metadata unavailable"
-                continue
-              }
+            return [0, 0] if candidates.empty?
 
-            if ! echo "$JSON" | jq -e '.id' >/dev/null 2>&1; then
-              echo "SKIPPED: Invalid metadata"
-              continue
-            fi
+            best = candidates.max_by do |f|
+              f['width'].to_i * f['height'].to_i
+            end
 
-            DATA=$(echo "$JSON" | jq -r '
-              (.formats // []
-                | map(select(.width != null and .height != null))
-                | if length > 0 then max_by(.width * .height) else {} end
-              ) as $best
-              | [
-                  (.title // "Unknown"),
-                  (.view_count // 0),
-                  (.live_status // ""),
-                  (if .is_live == true then "true" else "false" end),
-                  (.width // $best.width // 0),
-                  (.height // $best.height // 0)
-                ]
-              | @tsv
-            ')
+            [
+              best['width'].to_i,
+              best['height'].to_i
+            ]
+          end
 
-            IFS=$'\t' read -r TITLE VIEWS LIVE_STATUS IS_LIVE WIDTH HEIGHT <<< "$DATA"
+          def good_aspect?(width, height)
+            return false if width <= 0 || height <= 0
 
-            checked=$((checked + 1))
+            ratio = width.to_f / height.to_f
 
-            if [ "$IS_LIVE" = "true" ] || \
-               [ "$LIVE_STATUS" = "is_live" ] || \
-               [ "$LIVE_STATUS" = "is_upcoming" ] || \
-               [ "$LIVE_STATUS" = "was_live" ] || \
-               [ "$LIVE_STATUS" = "post_live" ]; then
-              echo "SKIPPED: Live video | $TITLE"
-              continue
-            fi
+            ((ratio - (16.0 / 9)).abs / (16.0 / 9)) <= 0.03
+          end
 
-            if [ "$VIEWS" -lt "$MIN_VIEWS" ]; then
-              echo "SKIPPED: Views $VIEWS | $TITLE"
-              continue
-            fi
+          def add_video(channel, info, width, height)
+            CSV.open(OUTPUT, 'a') do |f|
+              f << [
+                channel[0],
+                channel[1],
+                channel[2],
+                channel[3],
+                channel[4],
+                channel[5],
+                channel[6],
+                info['title'],
+                info['id'],
+                "https://www.youtube.com/watch?v=#{info['id']}",
+                info['view_count'],
+                info['like_count'],
+                width,
+                height,
+                "#{height}p"
+              ]
+            end
+          end
 
-            if [ "$WIDTH" -eq 0 ] || [ "$HEIGHT" -eq 0 ]; then
-              echo "SKIPPED: Dimensions unavailable | $TITLE"
-              continue
-            fi
+          def print_progress(channel_name, added)
+            puts ""
+            puts "========== PROGRESS CHECKPOINT =========="
+            puts "Channel: #{channel_name}"
+            puts "Selected videos: #{added}"
+            puts "Latest selected links:"
 
-            RATIO=$(awk -v w="$WIDTH" -v h="$HEIGHT" \
-              'BEGIN { print w / h }')
+            CSV.foreach(OUTPUT, headers: true).to_a.last(10).each do |row|
+              puts row['Video URL']
+            end
 
-            VALID=$(awk -v r="$RATIO" \
-              'BEGIN { d=r-(16/9); if(d<0)d=-d; print (d/(16/9)<=0.03) ? 1 : 0 }')
+            puts "=========================================="
+            puts ""
+          end
 
-            if [ "$VALID" -ne 1 ]; then
-              echo "SKIPPED: Not 16:9 (${WIDTH}x${HEIGHT}) | $TITLE"
-              continue
-            fi
+          channels = CSV.read(INPUT, headers: false)
 
-            echo "$URL" >> link.txt
-            echo "$ID" >> existing_ids.txt
+          puts "=========================================="
+          puts "YOUTUBE MULTI-CHANNEL SCRAPER"
+          puts "=========================================="
+          puts "Total channels: #{channels.length}"
+          puts "Already completed: #{completed.length}"
+          puts "Existing videos: #{existing_videos.length}"
+          puts "Minimum views: #{MIN_VIEWS}"
+          puts "Minimum likes: #{MIN_LIKES}"
+          puts "Minimum quality: #{MIN_HEIGHT}p"
+          puts "Aspect ratio: 16:9"
+          puts "Progress interval: #{LOG_INTERVAL} videos"
+          puts "=========================================="
 
-            added=$((added + 1))
+          channels.each do |channel|
 
-            echo "ADDED [$added]: $TITLE | $VIEWS views | ${WIDTH}x${HEIGHT}"
+            next if channel.length < 7
 
-          done < candidates.txt
+            channel_id = channel[0].to_s.strip
+            name = channel[1].to_s.strip
+            url = channel[2].to_s.strip
 
-          echo ""
-          echo "Finished."
-          echo "Checked: $checked"
-          echo "Added: $added"
+            next if url.empty?
 
-          rm -f channel.json candidates.txt existing_ids.txt
+            if completed[url]
+              puts "\nSKIPPING COMPLETED CHANNEL: #{name}"
+              next
+            end
 
-      - name: Commit new links
+            puts "\n=========================================="
+            puts "CHANNEL: #{name}"
+            puts "URL: #{url}"
+            puts "=========================================="
+
+            channel_url = url.sub(
+              %r{/(videos|shorts|streams|featured)/?$}, ''
+            )
+
+            channel_url = channel_url.sub(%r{/\z}, '') + '/videos'
+
+            stdout, stderr, status = yt_dlp([
+              '--flat-playlist',
+              '--dump-single-json',
+              '--playlist-end',
+              POOL.to_s,
+              channel_url
+            ])
+
+            unless status.success?
+              puts "CHANNEL ERROR: #{stderr[0, 300]}"
+              log_channel(
+                url, name, 'FAILED', 0, stderr[0, 300]
+              )
+              next
+            end
+
+            begin
+              listing = JSON.parse(stdout)
+            rescue JSON::ParserError => e
+              puts "INVALID CHANNEL RESPONSE"
+              log_channel(url, name, 'FAILED', 0, e.message)
+              next
+            end
+
+            entries = listing['entries'] || []
+
+            puts "Videos found: #{entries.length}"
+
+            added = 0
+            failures = 0
+
+            entries.each do |entry|
+
+              id = entry['id']
+              next if id.nil? || id.empty?
+
+              if existing_videos[id]
+                puts "DUPLICATE: #{id}"
+                next
+              end
+
+              video_url = "https://www.youtube.com/watch?v=#{id}"
+
+              sleep(rand(2..4))
+
+              video_stdout, video_stderr, video_status =
+                yt_dlp([
+                  '--dump-single-json',
+                  '--skip-download',
+                  '--no-playlist',
+                  '--ignore-no-formats-error',
+                  video_url
+                ])
+
+              unless video_status.success?
+                puts "METADATA ERROR: #{id}"
+                failures += 1
+                next
+              end
+
+              begin
+                info = JSON.parse(video_stdout)
+              rescue JSON::ParserError
+                puts "INVALID VIDEO DATA: #{id}"
+                failures += 1
+                next
+              end
+
+              if info['is_live'] ||
+                 %w[is_live is_upcoming was_live post_live].include?(
+                   info['live_status']
+                 )
+                puts "SKIPPED LIVE: #{info['title']}"
+                next
+              end
+
+              views = info['view_count'].to_i
+              likes = info['like_count']
+
+              if views < MIN_VIEWS
+                puts "LOW VIEWS: #{info['title']} (#{views})"
+                next
+              end
+
+              if likes.nil? || likes.to_i < MIN_LIKES
+                puts "LOW/UNKNOWN LIKES: #{info['title']}"
+                next
+              end
+
+              width, height = get_dimensions(info)
+
+              if height < MIN_HEIGHT
+                puts "LOW QUALITY: #{info['title']} (#{width}x#{height})"
+                next
+              end
+
+              unless good_aspect?(width, height)
+                puts "NOT 16:9: #{info['title']} (#{width}x#{height})"
+                next
+              end
+
+              add_video(channel, info, width, height)
+
+              existing_videos[id] = true
+              added += 1
+
+              puts ""
+              puts "ADDED [#{added}]: #{info['title']}"
+              puts "Views: #{views} | Likes: #{likes}"
+              puts "Quality: #{width}x#{height}"
+              puts "SELECTED LINK: #{video_url}"
+
+              # Print selected links every 10 additions
+              if added % LOG_INTERVAL == 0
+                print_progress(name, added)
+              end
+
+            end
+
+            if failures > 0
+              puts "CHANNEL PARTIALLY FAILED: #{name}"
+
+              log_channel(
+                url,
+                name,
+                'FAILED',
+                added,
+                "#{failures} metadata failures"
+              )
+            else
+              puts "CHANNEL COMPLETED: #{name}"
+
+              log_channel(
+                url,
+                name,
+                'COMPLETED',
+                added
+              )
+
+              completed[url] = true
+            end
+
+            puts "Videos added from channel: #{added}"
+
+            # Print remaining links if fewer than 10 since last checkpoint
+            if added % LOG_INTERVAL != 0 && added > 0
+              print_progress(name, added)
+            end
+
+          end
+
+          puts ""
+          puts "=========================================="
+          puts "SCRAPING FINISHED"
+          puts "Total unique videos: #{existing_videos.length}"
+          puts "=========================================="
+          RUBY
+
+      - name: Commit results and checkpoint log
         if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          git add link.txt
+          git add videos.csv channel_log.csv
 
           if ! git diff --staged --quiet; then
-            git commit -m "Add scraped YouTube links"
+            git commit -m "Update scraped videos and channel checkpoints"
           fi
 
           git pull --rebase
           git push
+
+      - name: Upload CSV results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: youtube-scraper-results
+          path: |
+            videos.csv
+            channel_log.csv
+          if-no-files-found: ignore
