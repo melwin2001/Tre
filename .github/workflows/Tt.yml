@@ -7,7 +7,7 @@ on:
         required: true
       min_score:
         description: "Keep clips with a funny score of at least this (0-100)"
-        default: "60"
+        default: "40"
       model:
         description: "7b = best, smaller = faster"
         type: choice
@@ -50,13 +50,15 @@ jobs:
             ~/.cache/pip
             ~/.cache/huggingface
             ~/.ollama/models
-          key: clip-v2-${{ env.MODEL }}
+          key: clip-v3-${{ env.MODEL }}
       - name: Install
         run: |
           command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
           sudo apt-get install -y fonts-montserrat || { sudo apt-get update && sudo apt-get install -y fonts-montserrat; } || true
           sudo apt-get install -y fonts-noto-core || true
           sudo apt-get install -y tesseract-ocr || { sudo apt-get update && sudo apt-get install -y tesseract-ocr; }
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install transformers
           pip install -U faster-whisper "yt-dlp[default]>=2026.12.6" opencv-python-headless==4.10.0.84
           curl -fsSL https://ollama.com/install.sh | sh
           sudo systemctl stop ollama 2>/dev/null || true
@@ -106,7 +108,7 @@ jobs:
 
           URL = os.environ["URL"].strip()
           MODEL = os.environ.get("MODEL", "qwen2.5:7b")
-          MIN_SCORE = int(os.environ.get("MIN_SCORE") or 60)
+          MIN_SCORE = int(os.environ.get("MIN_SCORE") or 40)
           STYLE = os.environ.get("STYLE") or "auto"
           SUBS_MODE = os.environ.get("HAS_SUBS") or "auto"
           work, out = Path("work"), Path("out")
@@ -217,19 +219,69 @@ jobs:
               raise SystemExit(0)
 
           log("STEP 4/5: Scoring how funny each moment is")
-          PARTS = {"punchline": 40, "surprise": 25, "setup": 20, "relatable": 15}
+          PARTS = {"punchline": 35, "surprise": 25, "hook": 15, "setup": 15, "relatable": 10}
+          # Listen for audience reactions and excited voices
+          import wave
+          import numpy as np
+          from transformers import pipeline
+          ears = pipeline("audio-classification", model="MIT/ast-finetuned-audioset-10-10-0.4593")
+
+          full = work / "full.wav"
+          subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(video), "-vn", "-ac", "1",
+                          "-ar", "16000", str(full)], check=True)
+          with wave.open(str(full)) as f:
+              sound = np.frombuffer(f.readframes(f.getnframes()), dtype=np.int16).astype(np.float32) / 32768
+
+          def loudness(x):
+              n = len(x) // 8000 * 8000
+              if not n:
+                  return np.array([-90.0])
+              return 20 * np.log10(np.sqrt((x[:n].reshape(-1, 8000) ** 2).mean(axis=1)) + 1e-5)
+
+          normal = float(np.median(loudness(sound)))
+
+          def reactions(a, b):
+              # Include 4 seconds after the clip, where the laugh usually lands
+              part = sound[int(words[a][0] * 16000):int((words[b][1] + 4) * 16000)]
+              laugh = crowd = 0.0
+              for i in range(0, len(part), 5 * 16000):
+                  window = part[i:i + 5 * 16000]
+                  if len(window) < 16000:
+                      continue
+                  for r in ears({"raw": window, "sampling_rate": 16000}, top_k=None, function_to_apply="sigmoid"):
+                      name = r["label"].lower()
+                      if any(k in name for k in ("laugh", "giggle", "chuckle", "chortle", "snicker")):
+                          laugh = max(laugh, r["score"])
+                      elif any(k in name for k in ("applause", "cheer", "clapping")):
+                          crowd = max(crowd, r["score"])
+              jump = float(np.percentile(loudness(part), 95)) - normal
+              return {"laughter": round(min(laugh / 0.5, 1) * 30),
+                      "applause": round(min(crowd / 0.5, 1) * 10),
+                      "energy": round(min(max(jump / 12, 0), 1) * 10)}
+
           for c in found:
               try:
-                  r = ask("You are a tough comedy judge. Most talk is not funny and should score low. Score this clip: "
-                          "punchline 0-40 (is there a real laugh line), surprise 0-25 (unexpected or absurd), "
-                          "setup 0-20 (understandable on its own), relatable 0-15. Reply only with JSON: "
-                          '{"punchline":0,"surprise":0,"setup":0,"relatable":0}\n\n' + text_of(c["a"], c["b"]))
-                  c["parts"] = {k: min(max(int(r.get(k, 0)), 0), top) for k, top in PARTS.items()}
+                  r = ask("You judge clips from a comedy video. First quote the funniest line, then rate five things "
+                          "from 1 to 10. punchline: how big the laugh is. surprise: how unexpected or absurd. "
+                          "hook: would the first sentence stop someone scrolling. setup: how well it makes sense on its own. relatable: how many people would share it. "
+                          "Guide: 2 = ordinary talk, 5 = mildly amusing, 7 = clearly funny, 9 = hilarious. "
+                          "Reply only with JSON using these keys: funniest_line, punchline, surprise, hook, setup, relatable."
+                          "\n\nCLIP:\n" + text_of(c["a"], c["b"]))
+                  c["funniest_line"] = str(r.get("funniest_line", ""))
+                  c["parts"] = {k: round(min(max(float(r.get(k, 1)), 0), 10) * top / 10) for k, top in PARTS.items()}
               except Exception as e:
                   log(f"Could not score: {e}")
                   c["parts"] = {}
-              c["score"] = sum(c["parts"].values())
-              log(f"Funny score {c['score']}: {c['title']}")
+              text_score = sum(c["parts"].values())  # out of 100
+              try:
+                  heard = reactions(c["a"], c["b"])
+              except Exception as e:
+                  log(f"Audio check failed: {e}")
+                  heard = {}
+              # Words count for half, the audio for the other half
+              c["parts"].update(heard)
+              c["score"] = round(text_score * 0.5) + sum(heard.values())
+              log(f"Funny score {c['score']}: {c['title']} {c['parts']}")
           (out / "scores.json").write_text(json.dumps(found, indent=2, ensure_ascii=False), encoding="utf-8")
           picks = []
           for c in sorted(found, key=lambda c: -c["score"]):
