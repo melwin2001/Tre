@@ -115,19 +115,22 @@ jobs:
               subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", SRC, "-c:v", "libx264",
                               "-preset", "veryfast", "-crf", "18", "-c:a", "aac", "-b:a", "192k", "work/h264.mp4"], check=True)
               SRC = "work/h264.mp4"
-          front = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-          side = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_profileface.xml")
+          import urllib.request
+          urllib.request.urlretrieve("https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx", "work/yunet.onnx")
+          detector = cv2.FaceDetectorYN.create("work/yunet.onnx", "", (320, 320), 0.7)
+          found = [0, 0]  # frames with a face, frames checked
 
           def face_x(frame):
               # Centre of the biggest face in pixels, or None
-              k = 640 / frame.shape[1]
-              g = cv2.cvtColor(cv2.resize(frame, None, fx=k, fy=k), cv2.COLOR_BGR2GRAY)
-              f = front.detectMultiScale(g, 1.1, 6, minSize=(30, 30))
-              if not len(f):
-                  f = side.detectMultiScale(g, 1.1, 6, minSize=(30, 30))
-              if not len(f):
+              k = min(1.0, 1280 / frame.shape[1])
+              img = cv2.resize(frame, None, fx=k, fy=k)
+              detector.setInputSize((img.shape[1], img.shape[0]))
+              faces = detector.detect(img)[1]
+              found[1] += 1
+              if faces is None:
                   return None
-              x, y, w, h = max(f, key=lambda b: b[2] * b[3])
+              found[0] += 1
+              x, y, w, h = max(faces, key=lambda b: b[2] * b[3])[:4]
               return (x + w / 2) / k
 
           # Pass 1: find the face and the camera cuts
@@ -163,7 +166,7 @@ jobs:
                   if x is not None:
                       if abs(x - goal) <= cw * 0.15:
                           pending = None  # near current spot
-                      elif pending is None or abs(x - pending) > cw * 0.15 or i - seen > fps / 2:
+                      elif pending is None or abs(x - pending) > cw * 0.15 or i - seen > fps * 1.5:
                           pending, since, seen = x, i, i  # new spot, start timer
                       else:
                           pending, seen = x, i
@@ -172,7 +175,7 @@ jobs:
                   step = (goal - cam) * SMOOTH
                   cam += min(max(step, -step_limit), step_limit)
                   path.append(int(min(max(cam - cw / 2, 0), W - cw)))
-          print(f"{n} frames, {len(shots)} shots")
+          print(f"{n} frames, {len(shots)} shots, face found in {found[0]} of {found[1]} checks")
 
           # Pass 2: crop each frame and add the original sound
           enc = subprocess.Popen(
