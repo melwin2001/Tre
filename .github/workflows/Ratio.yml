@@ -1,0 +1,112 @@
+name: Make vertical
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Video link
+        required: true
+        default: "https://www.youtube.com/watch?v=ouVbWIvJcgs"
+      style:
+        description: "crop = fill screen, blur = keep whole picture"
+        type: choice
+        options: [crop, blur]
+        default: crop
+      cookies_b64:
+        description: YouTube cookies as base64 (only if download fails)
+        required: false
+jobs:
+  vertical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      USE_PHONE: ${{ secrets.PHONE_IP != '' }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: denoland/setup-deno@v2
+      - name: Install
+        run: |
+          command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
+          pip install -U "yt-dlp[default]>=2026.12.6"
+      - name: Start YouTube token provider
+        run: |
+          pip install bgutil-ytdlp-pot-provider==2.0.2
+          docker run --name bgutil-provider -d --init -p 127.0.0.1:4416:4416 brainicism/bgutil-ytdlp-pot-provider:2.0.2-deno
+          for i in $(seq 30); do curl -fs http://127.0.0.1:4416/ping && break; sleep 2; done
+      - name: Read cookies from form
+        run: |
+          C=$(jq -r '.inputs.cookies_b64 // empty' "$GITHUB_EVENT_PATH")
+          if [ -n "$C" ]; then
+            echo "::add-mask::$C"
+            printf '%s' "$C" | base64 -d > "$RUNNER_TEMP/cookies.txt"
+          fi
+      - name: Name the saved video after its link
+        id: link
+        env:
+          URL: ${{ inputs.url }}
+        run: echo "id=$(printf '%s' "$URL" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Reuse the saved video
+        id: saved
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            work/talk.mp4
+            work/talk.info.json
+          key: video-${{ steps.link.outputs.id }}
+      - name: Join Tailscale
+        if: env.USE_PHONE == 'true' && steps.saved.outputs.cache-hit != 'true'
+        uses: tailscale/github-action@v4
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+      - name: Route the download through the phone
+        if: env.USE_PHONE == 'true' && steps.saved.outputs.cache-hit != 'true'
+        env:
+          PHONE_IP: ${{ secrets.PHONE_IP }}
+        run: |
+          sudo tailscale set --exit-node="$PHONE_IP"
+          curl -fsS --max-time 30 https://api.ipify.org >/dev/null || { echo "Phone not reachable"; exit 1; }
+      - name: Download
+        env:
+          URL: ${{ inputs.url }}
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          mkdir -p work
+          if [ -f work/talk.mp4 ]; then echo "Using the saved video"; exit 0; fi
+          get() {
+            yt-dlp --no-playlist "$@" -o work/talk.mp4 --merge-output-format mp4 \
+              --write-info-json --write-comments \
+              --extractor-args "youtube:comment_sort=top;max_comments=200,200,0,0" \
+              -f "bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b" -- "$URL"
+          }
+          get && exit 0
+          C="$RUNNER_TEMP/cookies.txt"
+          [ -f "$C" ] || { [ -n "$YT_COOKIES" ] && printf '%s' "$YT_COOKIES" > "$C"; }
+          [ -f "$C" ] || { echo "Download failed. Add fresh YouTube cookies."; exit 1; }
+          get --cookies "$C"
+      - name: Stop using phone data
+        if: env.USE_PHONE == 'true' && steps.saved.outputs.cache-hit != 'true'
+        run: sudo tailscale set --exit-node=
+      - name: Save the video for next time
+        if: always() && steps.saved.outputs.cache-hit != 'true' && hashFiles('work/talk.mp4') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            work/talk.mp4
+            work/talk.info.json
+          key: video-${{ steps.link.outputs.id }}
+      - name: Convert to 1080x1920
+        env:
+          STYLE: ${{ inputs.style }}
+        run: |
+          if [ "$STYLE" = "blur" ]; then
+            VF="split[a][b];[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=20[bg];[b]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1"
+          else
+            VF="scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
+          fi
+          ffmpeg -nostdin -i work/talk.mp4 -vf "$VF" -c:v libx264 -preset veryfast -crf 20 \
+            -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart vertical.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vertical
+          path: vertical.mp4
