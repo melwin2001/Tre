@@ -1,11 +1,13 @@
+
 name: Make vertical
+
 on:
   workflow_dispatch:
     inputs:
       url:
         description: Video link
         required: true
-        default: "https://m.youtube.com/watch?v=PsWHpo8tbMc&pp=iggCQAE%3D"
+        default: "https://www.youtube.com/watch?v=ouVbWIvJcgs"
       style:
         description: "track = follow face, crop = centre, blur = whole picture"
         type: choice
@@ -14,26 +16,33 @@ on:
       cookies_b64:
         description: YouTube cookies as base64 (only if download fails)
         required: false
+
 jobs:
   vertical:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+
     env:
       USE_PHONE: ${{ secrets.PHONE_IP != '' }}
+
     steps:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
       - uses: denoland/setup-deno@v2
+
       - name: Install
         run: |
           command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
           pip install -U "yt-dlp[default]>=2026.12.6" opencv-python-headless==4.10.0.84
+
       - name: Start YouTube token provider
         run: |
           pip install bgutil-ytdlp-pot-provider==2.0.2
           docker run --name bgutil-provider -d --init -p 127.0.0.1:4416:4416 brainicism/bgutil-ytdlp-pot-provider:2.0.2-deno
           for i in $(seq 30); do curl -fs http://127.0.0.1:4416/ping && break; sleep 2; done
+
       - name: Read cookies from form
         run: |
           C=$(jq -r '.inputs.cookies_b64 // empty' "$GITHUB_EVENT_PATH")
@@ -41,11 +50,13 @@ jobs:
             echo "::add-mask::$C"
             printf '%s' "$C" | base64 -d > "$RUNNER_TEMP/cookies.txt"
           fi
+
       - name: Name the saved video after its link
         id: link
         env:
           URL: ${{ inputs.url }}
         run: echo "id=$(printf '%s' "$URL" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
       - name: Reuse the saved video
         id: saved
         uses: actions/cache/restore@v4
@@ -54,11 +65,13 @@ jobs:
             work/talk.mp4
             work/talk.info.json
           key: video-${{ steps.link.outputs.id }}
+
       - name: Join Tailscale
         if: env.USE_PHONE == 'true' && steps.saved.outputs.cache-hit != 'true'
         uses: tailscale/github-action@v4
         with:
           authkey: ${{ secrets.TS_AUTHKEY }}
+
       - name: Route the download through the phone
         if: env.USE_PHONE == 'true' && steps.saved.outputs.cache-hit != 'true'
         env:
@@ -66,6 +79,7 @@ jobs:
         run: |
           sudo tailscale set --exit-node="$PHONE_IP"
           curl -fsS --max-time 30 https://api.ipify.org >/dev/null || { echo "Phone not reachable"; exit 1; }
+
       - name: Download
         env:
           URL: ${{ inputs.url }}
@@ -73,21 +87,28 @@ jobs:
         run: |
           mkdir -p work
           if [ -f work/talk.mp4 ]; then echo "Using the saved video"; exit 0; fi
+
           get() {
             yt-dlp --no-playlist "$@" -o work/talk.mp4 --merge-output-format mp4 -S vcodec:h264 \
               --write-info-json \
               -f "bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b" -- "$URL"
           }
+
           COM=(--write-comments --extractor-args "youtube:comment_sort=top;max_comments=200,200,0,0")
+
           get "${COM[@]}" && exit 0
-          get && exit 0   # comments blocked: download without them
+          get && exit 0
+
           C="$RUNNER_TEMP/cookies.txt"
           [ -f "$C" ] || { [ -n "$YT_COOKIES" ] && printf '%s' "$YT_COOKIES" > "$C"; }
           [ -f "$C" ] || { echo "Download failed. Add fresh YouTube cookies."; exit 1; }
+
           get --cookies "$C" "${COM[@]}" || get --cookies "$C"
+
       - name: Stop using phone data
         if: env.USE_PHONE == 'true' && steps.saved.outputs.cache-hit != 'true'
         run: sudo tailscale set --exit-node=
+
       - name: Save the video for next time
         if: always() && steps.saved.outputs.cache-hit != 'true' && hashFiles('work/talk.mp4') != ''
         uses: actions/cache/save@v4
@@ -96,100 +117,284 @@ jobs:
             work/talk.mp4
             work/talk.info.json
           key: video-${{ steps.link.outputs.id }}
+
       - name: Convert to 1080x1920
         env:
           STYLE: ${{ inputs.style }}
         run: |
+
           if [ "$STYLE" = "track" ]; then
+
           cat > track.py <<'PY'
-          import subprocess, cv2
+          import subprocess
+          import cv2
+
           SRC = "work/talk.mp4"
-          # OpenCV cannot read AV1, so convert anything that is not H.264
-          codec = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                                  "stream=codec_name", "-of", "csv=p=0", SRC], capture_output=True, text=True).stdout.strip()
+
+          # Convert non-H264 video to H264 for OpenCV compatibility
+          codec = subprocess.run(
+              ["ffprobe", "-v", "error", "-select_streams", "v:0",
+               "-show_entries", "stream=codec_name",
+               "-of", "csv=p=0", SRC],
+              capture_output=True, text=True
+          ).stdout.strip()
+
           if codec != "h264":
               print(f"Converting {codec} to H.264")
-              subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", SRC, "-c:v", "libx264",
-                              "-preset", "veryfast", "-crf", "18", "-c:a", "aac", "-b:a", "192k", "work/h264.mp4"], check=True)
+              subprocess.run([
+                  "ffmpeg", "-nostdin", "-loglevel", "error", "-y",
+                  "-i", SRC,
+                  "-c:v", "libx264",
+                  "-preset", "veryfast",
+                  "-crf", "18",
+                  "-c:a", "aac",
+                  "-b:a", "192k",
+                  "work/h264.mp4"
+              ], check=True)
               SRC = "work/h264.mp4"
-          front = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-          side = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_profileface.xml")
+
+          front = cv2.CascadeClassifier(
+              cv2.data.haarcascades +
+              "haarcascade_frontalface_default.xml"
+          )
+
+          side = cv2.CascadeClassifier(
+              cv2.data.haarcascades +
+              "haarcascade_profileface.xml"
+          )
 
           def face_x(frame):
-              # Centre of the biggest face in pixels, or None
+              # Detect faces using a resized frame
               k = 640 / frame.shape[1]
-              g = cv2.cvtColor(cv2.resize(frame, None, fx=k, fy=k), cv2.COLOR_BGR2GRAY)
-              f = front.detectMultiScale(g, 1.1, 6, minSize=(30, 30))
+
+              g = cv2.cvtColor(
+                  cv2.resize(frame, None, fx=k, fy=k),
+                  cv2.COLOR_BGR2GRAY
+              )
+
+              f = front.detectMultiScale(
+                  g, 1.1, 6, minSize=(30, 30)
+              )
+
               if not len(f):
-                  f = side.detectMultiScale(g, 1.1, 6, minSize=(30, 30))
+                  f = side.detectMultiScale(
+                      g, 1.1, 6, minSize=(30, 30)
+                  )
+
               if not len(f):
                   return None
-              x, y, w, h = max(f, key=lambda b: b[2] * b[3])
+
+              x, y, w, h = max(
+                  f, key=lambda b: b[2] * b[3]
+              )
+
               return (x + w / 2) / k
 
-          # Pass 1: find the face and the camera cuts
+          # PASS 1: Face detection and scene cut detection
           cap = cv2.VideoCapture(SRC)
+
           fps = cap.get(cv2.CAP_PROP_FPS) or 30
-          W, H = int(cap.get(3)), int(cap.get(4))
+          W = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+          H = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+
           cw = min(W, int(H * 9 / 16)) // 2 * 2
-          shots, prev, n = [[]], None, 0
+
+          shots = [[]]
+          prev = None
+          n = 0
+
+          print("Starting face detection...")
+
           while True:
               ok, frame = cap.read()
+
               if not ok:
                   break
-              small = cv2.cvtColor(cv2.resize(frame, (160, 90)), cv2.COLOR_BGR2HSV)
-              hist = cv2.calcHist([small], [0, 1], None, [32, 32], [0, 180, 0, 256])
+
+              small = cv2.cvtColor(
+                  cv2.resize(frame, (160, 90)),
+                  cv2.COLOR_BGR2HSV
+              )
+
+              hist = cv2.calcHist(
+                  [small], [0, 1], None,
+                  [32, 32], [0, 180, 0, 256]
+              )
+
               cv2.normalize(hist, hist)
-              if prev is not None and len(shots[-1]) > fps / 2 and cv2.compareHist(prev, hist, cv2.HISTCMP_CORREL) < 0.6:
+
+              # Detect camera cuts
+              if (
+                  prev is not None
+                  and len(shots[-1]) > fps / 2
+                  and cv2.compareHist(
+                      prev, hist, cv2.HISTCMP_CORREL
+                  ) < 0.6
+              ):
                   shots.append([])
+
               prev = hist
-              shots[-1].append(face_x(frame) if n % 5 == 0 else None)
+
+              # Detect face every 3 frames
+              if n % 3 == 0:
+                  detected = face_x(frame)
+              else:
+                  detected = None
+
+              shots[-1].append(detected)
+
               n += 1
+
+              if n % int(fps * 5) == 0:
+                  print(
+                      f"Analysed {n} frames "
+                      f"({n / fps:.1f} seconds)"
+                  )
+
           cap.release()
+
           if not n:
               raise SystemExit("Could not read any video frames")
 
-          # Smooth camera: stay still for small moves, glide for big ones, jump on cuts
-          path = []
-          for shot in shots:
-              target = next((x for x in shot if x is not None), W / 2)
-              cam, goal = target, target
-              for x in shot:
-                  if x is not None:
-                      target = x
-                  if abs(target - goal) > cw * 0.15:
-                      goal = target
-                  cam += (goal - cam) * 0.08
-                  path.append(int(min(max(cam - cw / 2, 0), W - cw)))
-          print(f"{n} frames, {len(shots)} shots")
+          print(f"Analysis complete: {n} frames, {len(shots)} shots")
 
-          # Pass 2: crop each frame and add the original sound
+          # PASS 2: Stable face-locked camera
+          path = []
+
+          for shot_number, shot in enumerate(shots, 1):
+
+              detected = next(
+                  (x for x in shot if x is not None),
+                  None
+              )
+
+              if detected is None:
+                  detected = W / 2
+
+              cam = detected
+              goal = detected
+              lost_frames = 0
+
+              for x in shot:
+
+                  if x is not None:
+                      lost_frames = 0
+
+                      # Ignore small face movements
+                      if abs(x - goal) > cw * 0.25:
+                          goal = x
+
+                  else:
+                      lost_frames += 1
+
+                  # Hold the last known face position
+                  # Return to centre only after 3 seconds
+                  if lost_frames > fps * 3:
+                      goal = W / 2
+
+                  # Slow, smooth camera movement
+                  cam += (goal - cam) * 0.015
+
+                  # Keep crop inside the original frame
+                  cam = min(
+                      max(cam, cw / 2),
+                      W - cw / 2
+                  )
+
+                  crop_x = int(cam - cw / 2)
+
+                  crop_x = max(
+                      0,
+                      min(crop_x, W - cw)
+                  )
+
+                  path.append(crop_x)
+
+              print(
+                  f"Shot {shot_number}/{len(shots)} processed"
+              )
+
+          # PASS 3: Crop and encode
+          print("Starting final video encoding...")
+
           enc = subprocess.Popen(
-              ["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24",
-               "-s", f"{cw}x{H}", "-r", str(fps), "-i", "-", "-i", SRC, "-map", "0:v", "-map", "1:a?",
-               "-vf", "scale=1080:1920,setsar=1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
-               "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest",
-               "-movflags", "+faststart", "vertical.mp4"], stdin=subprocess.PIPE)
+              [
+                  "ffmpeg",
+                  "-loglevel", "error",
+                  "-y",
+                  "-f", "rawvideo",
+                  "-pix_fmt", "bgr24",
+                  "-s", f"{cw}x{H}",
+                  "-r", str(fps),
+                  "-i", "-",
+                  "-i", SRC,
+                  "-map", "0:v",
+                  "-map", "1:a?",
+                  "-vf", "scale=1080:1920,setsar=1",
+                  "-c:v", "libx264",
+                  "-preset", "veryfast",
+                  "-crf", "20",
+                  "-pix_fmt", "yuv420p",
+                  "-c:a", "aac",
+                  "-b:a", "192k",
+                  "-shortest",
+                  "-movflags", "+faststart",
+                  "vertical.mp4"
+              ],
+              stdin=subprocess.PIPE
+          )
+
           cap = cv2.VideoCapture(SRC)
-          for x in path:
+
+          frame_number = 0
+
+          while True:
               ok, frame = cap.read()
+
               if not ok:
                   break
-              enc.stdin.write(frame[:, x:x + cw].tobytes())
+
+              if frame_number >= len(path):
+                  break
+
+              x = path[frame_number]
+
+              cropped = frame[:, x:x + cw]
+
+              enc.stdin.write(cropped.tobytes())
+
+              frame_number += 1
+
+              if frame_number % int(fps * 10) == 0:
+                  print(
+                      f"Encoding: {frame_number / fps:.1f}s"
+                  )
+
+          cap.release()
           enc.stdin.close()
+
           if enc.wait():
               raise SystemExit("Encoding failed")
+
+          print("Vertical video completed successfully!")
+
           PY
+
           python -u track.py
           exit 0
           fi
+
           if [ "$STYLE" = "blur" ]; then
             VF="split[a][b];[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=20[bg];[b]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1"
           else
             VF="scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
           fi
-          ffmpeg -nostdin -i work/talk.mp4 -vf "$VF" -c:v libx264 -preset veryfast -crf 20 \
-            -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart vertical.mp4
+
+          ffmpeg -nostdin -i work/talk.mp4 -vf "$VF" \
+            -c:v libx264 -preset veryfast -crf 20 \
+            -pix_fmt yuv420p -c:a aac -b:a 192k \
+            -movflags +faststart vertical.mp4
+
       - uses: actions/upload-artifact@v4
         with:
           name: vertical
