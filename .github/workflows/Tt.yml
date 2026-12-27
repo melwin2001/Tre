@@ -24,6 +24,11 @@ on:
           - blur
           - crop
         default: auto
+      has_subs:
+        description: "Existing subtitles (auto = detect)"
+        type: choice
+        options: [auto, "yes", "no"]
+        default: auto
       cookies_b64:
         description: YouTube cookies as base64 (only if download fails)
         required: false
@@ -33,6 +38,7 @@ jobs:
     timeout-minutes: 120
     env:
       MODEL: ${{ inputs.model || 'qwen2.5:7b' }}
+      USE_PHONE: ${{ secrets.PHONE_IP != '' }}
     steps:
       - uses: actions/setup-python@v5
         with:
@@ -50,12 +56,18 @@ jobs:
           command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
           sudo apt-get install -y fonts-montserrat || { sudo apt-get update && sudo apt-get install -y fonts-montserrat; } || true
           sudo apt-get install -y fonts-noto-core || true
+          sudo apt-get install -y tesseract-ocr || { sudo apt-get update && sudo apt-get install -y tesseract-ocr; }
           pip install -U faster-whisper "yt-dlp[default]>=2026.12.6" opencv-python-headless==4.10.0.84
           curl -fsSL https://ollama.com/install.sh | sh
           sudo systemctl stop ollama 2>/dev/null || true
           nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
           for i in $(seq 60); do curl -fs http://127.0.0.1:11434 && break; sleep 2; done
           ollama pull "$MODEL"
+      - name: Start YouTube token provider
+        run: |
+          pip install bgutil-ytdlp-pot-provider==2.0.2
+          docker run --name bgutil-provider -d --init -p 127.0.0.1:4416:4416 brainicism/bgutil-ytdlp-pot-provider:2.0.2-deno
+          for i in $(seq 30); do curl -fs http://127.0.0.1:4416/ping && break; sleep 2; done
       - name: Read cookies from form
         run: |
           C=$(jq -r '.inputs.cookies_b64 // empty' "$GITHUB_EVENT_PATH")
@@ -63,10 +75,23 @@ jobs:
             echo "::add-mask::$C"
             printf '%s' "$C" | base64 -d > "$RUNNER_TEMP/cookies.txt"
           fi
+      - name: Join Tailscale
+        if: env.USE_PHONE == 'true'
+        uses: tailscale/github-action@v4
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+      - name: Route the download through the phone
+        if: env.USE_PHONE == 'true'
+        env:
+          PHONE_IP: ${{ secrets.PHONE_IP }}
+        run: |
+          sudo tailscale set --exit-node="$PHONE_IP"
+          curl -fsS --max-time 30 https://api.ipify.org >/dev/null || { echo "Phone not reachable"; exit 1; }
       - name: Cut clips
         env:
           URL: ${{ inputs.url }}
           MIN_SCORE: ${{ inputs.min_score }}
+          HAS_SUBS: ${{ inputs.has_subs }}
           STYLE: ${{ inputs.style }}
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
         run: |
@@ -83,6 +108,7 @@ jobs:
           MODEL = os.environ.get("MODEL", "qwen2.5:7b")
           MIN_SCORE = int(os.environ.get("MIN_SCORE") or 60)
           STYLE = os.environ.get("STYLE") or "auto"
+          SUBS_MODE = os.environ.get("HAS_SUBS") or "auto"
           work, out = Path("work"), Path("out")
           work.mkdir(exist_ok=True)
           out.mkdir(exist_ok=True)
@@ -105,6 +131,8 @@ jobs:
           if not download(False) and not (saved and download(True)):
               raise SystemExit("Download failed. Add fresh YouTube cookies.")
 
+          if os.environ.get("USE_PHONE") == "true":
+              subprocess.run(["sudo", "tailscale", "set", "--exit-node="], check=True)  # stop using phone data
           log("STEP 2/5: Transcribing every word")
           from faster_whisper import WhisperModel
           LANG = "en"
@@ -261,6 +289,33 @@ jobs:
               close(end)
               return result
 
+          def has_subs(ws):
+              # Subtitles exist if the text on screen matches the words being spoken at that moment
+              clean = lambda t: set(re.findall(r"[a-z0-9']{3,}", t.lower()))
+              step = max(len(ws) // 12, 1)
+              checked = hits = 0
+              for a, b, _ in ws[step // 2::step]:
+                  t = (a + b) / 2
+                  said = clean(" ".join(w[2] for w in ws if abs((w[0] + w[1]) / 2 - t) < 1.5))
+                  if len(said) < 2:
+                      continue
+                  seen = set()
+                  # Second pass keeps only very bright pixels, which helps with white captions
+                  white = ",lutyuv=y='if(gt(val,210),0,255)'"
+                  # Also enlarge the lower half, where subtitles usually sit
+                  for extra in ("", white, ",crop=iw:ih/2:0:ih/2,scale=2*iw:-2", ",crop=iw:ih/2:0:ih/2,scale=2*iw:-2" + white):
+                      img = work / "ocr.png"
+                      subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", str(t), "-i", str(video),
+                                      "-frames:v", "1", "-vf", "scale=1280:-2,format=gray" + extra, str(img)])
+                      if img.exists():
+                          r = subprocess.run(["tesseract", str(img), "-", "--psm", "11"], capture_output=True, text=True)
+                          seen |= clean(r.stdout)
+                          img.unlink()
+                  checked += 1
+                  hits += len(said & seen) >= 2
+              log(f"Subtitle check: on-screen text matched speech in {hits} of {checked} frames")
+              return checked > 0 and hits / checked >= 0.25
+
           def clock(t):
               cs = int(round(t * 100))
               h, cs = divmod(cs, 360000)
@@ -354,10 +409,16 @@ jobs:
                   if hold > last[1] + 0.1:
                       white = rf"{{\fs{size}\c&HFFFFFF&}}" + " ".join(safe(w[2]).upper() for w in group)
                       events.append(f"Dialogue: 0,{clock(last[1] + 0.1)},{clock(hold)},Cap,,0,0,0,,{white}")
+              subbed = has_subs(ws) if SUBS_MODE == "auto" else SUBS_MODE == "yes"
+              if subbed:  # keep only the title, so captions are not doubled
+                  events = [e for e in events if ",Cap,," not in e]
               cap = work / f"clip{rank}.ass"
               cap.write_text(HEAD + "\n".join(events) + "\n", encoding="utf-8")
 
-              if STYLE == "auto":
+              if subbed:
+                  log("Video already has subtitles: not adding captions, keeping the full picture")
+                  layout = [(start, end, None)]
+              elif STYLE == "auto":
                   layout = shots(start, end)
               else:
                   layout = [(start, end, 0.5 if STYLE == "crop" else None)]
