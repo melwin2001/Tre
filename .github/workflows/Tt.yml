@@ -17,7 +17,7 @@ on:
           - qwen2.5:1.5b
         default: qwen2.5:7b
       style:
-        description: "auto = follow face if steady, else blur"
+        description: "auto = crop if faces fit, else blur"
         type: choice
         options:
           - auto
@@ -208,28 +208,48 @@ jobs:
               return [int(x) for x in r.stdout.strip().split(",")[:2]]
           W, H = probe()
 
-          def face_x(start, end):
-              # Returns a steady face position (0 to 1), or None to keep the whole picture
+          def shots(start, end):
+              # For every camera shot: a crop centre (0 to 1) if all faces fit, else None for blur
               import cv2
               finder = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-              cap, xs, total, t = cv2.VideoCapture(str(video)), [], 0, start
+              fit = min(W, H * 9 / 16) / W * 0.95
+              cap = cv2.VideoCapture(str(video))
+              cap.set(cv2.CAP_PROP_POS_MSEC, start * 1000)
+              step = max(int((cap.get(cv2.CAP_PROP_FPS) or 30) / 3), 1)
+              result, boxes, seen, prev, begin, n, t = [], [], 0, None, start, 0, start
+
+              def close(stop):
+                  nonlocal boxes, seen, begin
+                  centre = None
+                  if seen and len(boxes) >= seen * 0.6:
+                      lows = sorted(b[0] for b in boxes)
+                      highs = sorted(b[1] for b in boxes)
+                      lo, hi = lows[len(lows) // 10], highs[len(highs) * 9 // 10]
+                      if hi - lo <= fit:
+                          centre = (lo + hi) / 2
+                  result.append((begin, stop, centre))
+                  boxes, seen, begin = [], 0, stop
+
               while t < end:
-                  cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
+                  t = start + n / (cap.get(cv2.CAP_PROP_FPS) or 30)
                   ok, frame = cap.read()
-                  t += 1.5
                   if not ok:
-                      continue
-                  total += 1
-                  faces = finder.detectMultiScale(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), 1.1, 6, minSize=(60, 60))
-                  if len(faces):
-                      x, y, w, h = max(faces, key=lambda f: f[2] * f[3])
-                      xs.append((x + w / 2) / frame.shape[1])
+                      break
+                  hist = cv2.calcHist([cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)], [0, 1], None, [32, 32], [0, 180, 0, 256])
+                  cv2.normalize(hist, hist)
+                  if prev is not None and t - begin > 0.5 and cv2.compareHist(prev, hist, cv2.HISTCMP_CORREL) < 0.6:
+                      close(t)
+                  prev = hist
+                  if n % step == 0:
+                      seen += 1
+                      faces = finder.detectMultiScale(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), 1.1, 6, minSize=(60, 60))
+                      if len(faces):
+                          width = frame.shape[1]
+                          boxes.append((min(f[0] for f in faces) / width, max(f[0] + f[2] for f in faces) / width))
+                  n += 1
               cap.release()
-              xs.sort()
-              if not total or len(xs) < total * 0.6:
-                  return None
-              lo, hi = xs[len(xs) // 10], xs[len(xs) * 9 // 10]
-              return xs[len(xs) // 2] if hi - lo < 0.15 else None
+              close(end)
+              return result
 
           def clock(t):
               cs = int(round(t * 100))
@@ -249,7 +269,7 @@ jobs:
 
           [V4+ Styles]
           Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-          Style: Cap,Montserrat,92,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,7,3,2,80,80,430,1
+          Style: Cap,Montserrat Black,100,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,7,3,2,80,80,430,1
           Style: Title,Montserrat,62,&H00000000,&H00000000,&H0000E5FF,&H0000E5FF,-1,0,0,0,100,100,0,0,3,18,0,8,90,90,190,1
           Style: Hook,Montserrat,80,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,8,3,8,90,90,430,1
 
@@ -294,33 +314,43 @@ jobs:
                               "-ac", "1", "-ar", "16000", str(wav)], check=True)
               heard, _ = speech.transcribe(str(wav), **HEAR)
               caps = [(w.start, w.end, w.word.strip()) for s in heard for w in (s.words or [])]
-              for g in range(0, len(caps), 3):
-                  group = caps[g:g + 3]
+              # Up to 3 words and about 16 letters per line, so the text stays large
+              groups = []
+              for w in caps:
+                  if groups and len(groups[-1]) < 3 and len(" ".join(x[2] for x in groups[-1] + [w])) <= 16:
+                      groups[-1].append(w)
+                  else:
+                      groups.append([w])
+              for g, group in enumerate(groups):
+                  after = groups[g + 1][0][0] if g + 1 < len(groups) else length
                   for i, (a, b, _) in enumerate(group):
                       x = a
                       z = group[i + 1][0] if i + 1 < len(group) else b + 0.1
-                      if g + 3 < len(caps):
-                          z = min(z, caps[g + 3][0])
-                      z = min(z, length)
+                      z = min(z, after, length)
                       # Words appear when spoken: yellow while being said, then white.
                       # Words not yet spoken are invisible, so the line does not move.
+                      # Shrink long groups so the line always fits the screen
+                      size = min(100, int(900 / max(0.68 * len(" ".join(w[2] for w in group)), 1)))
                       parts = []
                       for k, w in enumerate(group):
                           tag = (r"{\alpha&H00&\c&H00E5FF&}" if k == i else
                                  r"{\alpha&H00&\c&HFFFFFF&}" if k < i else r"{\alpha&HFF&}")
-                          parts.append(tag + safe(w[2]))
-                      text = " ".join(parts)
+                          parts.append(tag + safe(w[2]).upper())
+                      text = rf"{{\fs{size}}}" + " ".join(parts)
                       if z > x:
                           events.append(f"Dialogue: 0,{clock(x)},{clock(z)},Cap,,0,0,0,,{text}")
                   last = group[-1]
-                  hold = min(last[1] + 0.4, caps[g + 3][0] if g + 3 < len(caps) else length, length)
+                  hold = min(last[1] + 0.4, after, length)
                   if hold > last[1] + 0.1:
-                      white = r"{\c&HFFFFFF&}" + " ".join(safe(w[2]) for w in group)
+                      white = rf"{{\fs{size}\c&HFFFFFF&}}" + " ".join(safe(w[2]).upper() for w in group)
                       events.append(f"Dialogue: 0,{clock(last[1] + 0.1)},{clock(hold)},Cap,,0,0,0,,{white}")
               cap = work / f"clip{rank}.ass"
               cap.write_text(HEAD + "\n".join(events) + "\n", encoding="utf-8")
 
-              fx = face_x(start, end) if STYLE == "auto" else (0.5 if STYLE == "crop" else None)
+              if STYLE == "auto":
+                  layout = shots(start, end)
+              else:
+                  layout = [(start, end, 0.5 if STYLE == "crop" else None)]
               graph, joined = [], ""
               n = len(keep)
               for i, (a, b) in enumerate(keep):
@@ -328,15 +358,22 @@ jobs:
                   graph.append(f"[0:a]atrim=start={a - start:.3f}:end={b - start:.3f},asetpts=PTS-STARTPTS[a{i}]")
                   joined += f"[v{i}][a{i}]"
               graph.append(f"{joined}concat=n={n}:v=1:a=1[vc][ac]")
-              if fx is None:
-                  graph.append("[vc]split[p][q];[p]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,"
-                               "boxblur=8,scale=1080:1920,eq=brightness=-0.15[bg];"
-                               "[q]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];"
-                               "[bg][fg]overlay=(W-w)/2:(H-h)/2[f]")
-              else:
-                  cw = min(W, int(H * 9 / 16)) // 2 * 2
-                  x = int(min(max(fx * W - cw / 2, 0), W - cw))
-                  graph.append(f"[vc]crop={cw}:{H}:{x}:0,scale=1080:1920[f]")
+              cw = min(W, int(H * 9 / 16)) // 2 * 2
+              when, where = [], []
+              for a, b, centre in layout:
+                  na, nb = new_time(a), new_time(b) if b < end else length + 1
+                  if centre is None or nb <= na:
+                      continue
+                  x = int(min(max(centre * W - cw / 2, 0), W - cw))
+                  span = f"gte(t,{na:.3f})*lt(t,{nb:.3f})"
+                  when.append(span)
+                  where.append(f"{span}*{x}")
+              graph.append("[vc]split=3[p][q][r];[p]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,"
+                           "boxblur=8,scale=1080:1920,eq=brightness=-0.15[bg];"
+                           "[q]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];"
+                           "[bg][fg]overlay=(W-w)/2:(H-h)/2[blur]")
+              graph.append(f"[r]crop=w={cw}:h={H}:x='{'+'.join(where) or 0}':y=0,scale=1080:1920[cr]")
+              graph.append(f"[blur][cr]overlay=enable='{'+'.join(when) or 0}'[f]")
               graph.append(f"[f]setsar=1,subtitles={cap.as_posix()}[v]")
               graph.append("[ac]loudnorm=I=-14:TP=-1.5:LRA=11[a]")
               name = out / f"{rank:02}_score{c['score']}.mp4"
@@ -345,7 +382,7 @@ jobs:
                               "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
                               "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(name)], check=True)
               c.update(file=name.name, start=round(start, 1), end=round(end, 1),
-                       framing="blur" if fx is None else "face/crop", pauses_cut=n - 1)
+                       framing=["blur" if s[2] is None else "crop" for s in layout], pauses_cut=n - 1)
               log(f"Ready: {name.name} - {c['title']} ({n - 1} pauses cut)")
           (out / "clips.json").write_text(json.dumps(picks, indent=2, ensure_ascii=False), encoding="utf-8")
           log("Done")
