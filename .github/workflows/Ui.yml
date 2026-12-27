@@ -5,7 +5,7 @@ on:
       url:
         description: Video link
         required: true
-        default: "https://youtu.be/PsWHpo8tbMc?si=N7DCxVOc3skzGBYp"
+        default: "https://m.youtube.com/watch?v=PsWHpo8tbMc&pp=iggCQAE%3D"
       style:
         description: "track = follow face, crop = centre, blur = whole picture"
         type: choice
@@ -74,7 +74,7 @@ jobs:
           mkdir -p work
           if [ -f work/talk.mp4 ]; then echo "Using the saved video"; exit 0; fi
           get() {
-            yt-dlp --no-playlist "$@" -o work/talk.mp4 --merge-output-format mp4 \
+            yt-dlp --no-playlist "$@" -o work/talk.mp4 --merge-output-format mp4 -S vcodec:h264 \
               --write-info-json \
               -f "bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b" -- "$URL"
           }
@@ -104,6 +104,14 @@ jobs:
           cat > track.py <<'PY'
           import subprocess, cv2
           SRC = "work/talk.mp4"
+          # OpenCV cannot read AV1, so convert anything that is not H.264
+          codec = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                  "stream=codec_name", "-of", "csv=p=0", SRC], capture_output=True, text=True).stdout.strip()
+          if codec != "h264":
+              print(f"Converting {codec} to H.264")
+              subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", SRC, "-c:v", "libx264",
+                              "-preset", "veryfast", "-crf", "18", "-c:a", "aac", "-b:a", "192k", "work/h264.mp4"], check=True)
+              SRC = "work/h264.mp4"
           front = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
           side = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_profileface.xml")
 
@@ -138,6 +146,8 @@ jobs:
               shots[-1].append(face_x(frame) if n % 5 == 0 else None)
               n += 1
           cap.release()
+          if not n:
+              raise SystemExit("Could not read any video frames")
 
           # Smooth camera: stay still for small moves, glide for big ones, jump on cuts
           path = []
