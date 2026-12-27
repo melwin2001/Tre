@@ -1,11 +1,11 @@
 
-name: Get Long Videos Only
+name: Get Long YouTube Videos
 
 on:
   workflow_dispatch:
     inputs:
       channel:
-        description: "YouTube channel URL"
+        description: "YouTube channel URL (e.g. https://www.youtube.com/@MrBeast)"
         required: true
         type: string
 
@@ -16,9 +16,19 @@ jobs:
     steps:
       - name: Install yt-dlp
         run: |
-          python -m pip install -U "yt-dlp[default]"
+          python -m pip install --upgrade pip
+          pip install -U "yt-dlp[default]"
 
-      - name: Extract regular videos
+      - name: Prepare YouTube cookies
+        env:
+          COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          set -e
+          printf '%s' "$COOKIES" | base64 -d > cookies.txt
+          chmod 600 cookies.txt
+          test -s cookies.txt
+
+      - name: Collect regular videos above 7 minutes
         env:
           CHANNEL: ${{ inputs.channel }}
         run: |
@@ -31,23 +41,34 @@ jobs:
             base="${base%/$t}"
           done
 
+          echo "Channel: $base"
+          echo "Collecting regular videos..."
+
           yt-dlp \
-            --extractor-args "youtube:player_client=android" \
+            --cookies cookies.txt \
             --ignore-errors \
             --no-warnings \
-            --match-filter "duration > 420" \
+            --match-filter "duration > 420 & live_status = 'not_live'" \
             --print "%(webpage_url)s" \
-            "$base/videos" > links.txt || true
+            "$base/videos" > links.txt
 
           sort -u links.txt -o links.txt
 
+          echo "--------------------------------"
           echo "Total qualifying videos:"
           wc -l links.txt
+          echo "--------------------------------"
 
           test -s links.txt
+
+      - name: Delete cookies
+        if: always()
+        run: rm -f cookies.txt
 
       - name: Upload links
         uses: actions/upload-artifact@v4
         with:
           name: regular-videos-over-7-minutes
           path: links.txt
+          if-no-files-found: error
+          retention-days: 7
