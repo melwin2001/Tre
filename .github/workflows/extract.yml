@@ -1,75 +1,50 @@
 
-name: Extract ZIP to Root
+name: Get Long Videos Only
 
 on:
   workflow_dispatch:
-
-permissions:
-  contents: write
-
-concurrency:
-  group: extract-zip-main
-  cancel-in-progress: false
+    inputs:
+      channel:
+        description: "YouTube channel URL"
+        required: true
+        type: string
 
 jobs:
-  extract:
+  links:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Install yt-dlp
+        run: pip install -U "yt-dlp[default]"
+
+      - name: Extract regular videos above 7 minutes
+        env:
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -e
+
+          base="${CHANNEL%%\?*}"
+          base="${base%/}"
+
+          for t in videos shorts streams featured; do
+            base="${base%/$t}"
+          done
+
+          yt-dlp \
+            --ignore-errors \
+            --no-warnings \
+            --match-filter "duration > 420" \
+            --print "%(webpage_url)s" \
+            "$base/videos" > links.txt || true
+
+          sort -u links.txt -o links.txt
+
+          echo "Total qualifying videos:"
+          wc -l links.txt
+
+          test -s links.txt
+
+      - uses: actions/upload-artifact@v4
         with:
-          ref: main
-          fetch-depth: 0
-          token: ${{ secrets.GH_PAT }}
-
-      - name: Check ZIP
-        run: |
-          test -f topic-video-github-action.zip
-
-      - name: Extract ZIP
-        run: |
-          rm -rf temp_extract
-          mkdir temp_extract
-
-          unzip -o topic-video-github-action.zip -d temp_extract/
-
-          if [ -d temp_extract/topic-video-action ]; then
-            SOURCE=temp_extract/topic-video-action
-          else
-            SOURCE=temp_extract
-          fi
-
-          cp -a "$SOURCE"/. .
-          rm -rf temp_extract
-
-      - name: Verify files
-        run: |
-          echo "Checking extracted project..."
-
-          test -f README.md
-          test -f generate_video.py
-          test -f requirements.txt
-          test -f .github/workflows/create-video.yml
-
-          echo "All project files found."
-
-      - name: Commit changes
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add -A
-
-          if git diff --cached --quiet; then
-            echo "No changes to commit."
-            exit 0
-          fi
-
-          git commit -m "Extract project into repository root"
-
-      - name: Synchronize and push
-        run: |
-          git fetch origin main
-          git rebase origin/main
-          git push origin HEAD:main
+          name: regular-videos-over-7-minutes
+          path: links.txt
